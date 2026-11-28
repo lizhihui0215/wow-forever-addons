@@ -707,21 +707,29 @@ local function Atan2(y, x)
     return 0
 end
 
+-- 按钮挂在 UIParent 上（不是 Minimap 的子级），这样 MinimapButtonButton 不会把它
+-- 收进自己的图标盒子里；位置按 Minimap 的屏幕坐标自己算。
 local function PlaceMinimapButton()
-    if not minimapBtn then return end
+    if not minimapBtn or not _G.Minimap then return end
     local angle = math.rad(DB.minimapAngle or 200)
     local mw = (Minimap.GetWidth and Minimap:GetWidth()) or 140
     local radius = mw * 0.55
+    local mx, my = Minimap:GetCenter()
+    if not mx then return end
+    local k = ((Minimap:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
     minimapBtn:ClearAllPoints()
-    minimapBtn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+    minimapBtn:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
+        mx * k + math.cos(angle) * radius * k,
+        my * k + math.sin(angle) * radius * k)
+    minimapBtn:SetShown(Minimap:IsShown())
 end
 
 local function CreateMinimapButton()
     if minimapBtn or not _G.Minimap then return end
-    local b = CreateFrame("Button", "AddonDebugBoardMinimapButton", Minimap)
+    local b = CreateFrame("Button", "AddonDebugBoardMinimapButton", UIParent)
     b:SetSize(32, 32)
     b:SetFrameStrata("MEDIUM")
-    b:SetFrameLevel(8)
+    b:SetFrameLevel(12)
     b:RegisterForClicks("LeftButtonUp")
     b:SetMovable(true)
     b:RegisterForDrag("LeftButton")
@@ -735,7 +743,7 @@ local function CreateMinimapButton()
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetSize(20, 20)
     icon:SetPoint("CENTER", 0, 1)
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Note_02")
+    icon:SetTexture("Interface\\AddOns\\AddonDebugBoard\\Media\\icon")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
@@ -773,6 +781,15 @@ local function CreateMinimapButton()
         self:SetScript("OnUpdate", nil)
         PlaceMinimapButton()
     end)
+
+    -- 分辨率/小地图显隐变化时重算位置
+    if Minimap.HookScript then
+        Minimap:HookScript("OnShow", function() PlaceMinimapButton() end)
+        Minimap:HookScript("OnHide", function() PlaceMinimapButton() end)
+    end
+    if Minimap.SetOnSizeChangedScript then
+        pcall(Minimap.SetOnSizeChangedScript, Minimap, function() PlaceMinimapButton() end)
+    end
 
     minimapBtn = b
     PlaceMinimapButton()
