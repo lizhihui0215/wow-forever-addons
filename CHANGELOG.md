@@ -6,6 +6,7 @@
 
 ### 变更
 
+- **AddonDebugBoard 与 !BugGrabber 的钩子冲突** —— BugGrabber 在 `real_seterrorhandler(grabError)` 之后直接把全局 `seterrorhandler` 换成空函数，调试台先前的挂载会落空、错误页收不到东西。改为在 `Refresh()` 前读 `BugGrabberDB.errors` 做**增量同步**（按 `DB.bgSynced` 索引推进，清空记录时自动从头开始），每条带 `[BugGrabber]` 前缀并沿用其 stack；不再抢钩子。
 - **部署结构** —— `SharpieSpecArrows`、`SharpieOffspecToast` 从树状子插件改为 `AddOns` 一级独立插件（`.toc` 里 `## Dependencies: SharpiesGearJudge` 声明依赖）。起因：15:50 重装 SharpiesGearJudge 整目录时，把放在父目录内的真身一起删掉，只剩一级软链指向空路径，游戏内两个模块静默失效。改后主插件整包升级不会再带走我们的模块；`EA_ShiftTotal` 仍为树状（它需要在 EasyAuction 目录内）。`install.sh`/`sync.sh`/`verify-sync.sh` 的 `SIMPLE_ADDONS` 增加这两项，`NESTED_ADDONS` 只留 `EasyAuction:EA_ShiftTotal`。
 
 ### 新增

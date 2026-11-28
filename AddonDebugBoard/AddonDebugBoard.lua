@@ -67,6 +67,7 @@ local function InitDB()
     if DB.captureAllChat == nil then DB.captureAllChat = false end
     if DB.capturePrint == nil then DB.capturePrint = false end
     if DB.autoMode == nil then DB.autoMode = false end
+    if DB.bgSynced == nil then DB.bgSynced = 0 end
     if DB.newErrors == nil then DB.newErrors = 0 end
     if DB.minimapAngle == nil then DB.minimapAngle = 200 end
 end
@@ -485,6 +486,7 @@ end
 function Refresh()
     if not panel or not editBox then return end
     if not DB then InitDB() end
+    local had = pcall(SyncBugGrabber)
     local fn = RENDERERS[currentTab]
     editBox:SetText(fn and fn() or "")
     if editBox.SetCursorPosition then pcall(editBox.SetCursorPosition, editBox, 0) end
@@ -510,6 +512,36 @@ local function SelectTab(i)
 end
 
 -- BugSack / !BugGrabber 若存在，尽力把它的错误也拉进来（结构不识别时返回 0）
+-- BugGrabber 会 real_seterrorhandler(grabError) 之后把 seterrorhandler 换成空函数，
+-- 所以它先加载时我们挂不上自己的钩子。这里直接读它的存档做增量同步，
+-- 不管钩子归谁，错误都进得了面板。
+local function SyncBugGrabber()
+    local sv = _G.BugGrabberDB
+    if type(sv) ~= "table" or type(sv.errors) ~= "table" or not DB then return 0 end
+    local list = sv.errors
+    local n = #list
+    local last = DB.bgSynced or 0
+    if n < last then last = 0 end          -- 记录被清空过，从头来
+    local added = 0
+    for i = last + 1, n do
+        local e = list[i]
+        if type(e) == "table" then
+            local msg = e.message or e.err or e.text
+            if type(msg) == "string" and msg ~= "" then
+                local body = msg
+                if type(e.stack) == "string" and e.stack ~= ""
+                   and not body:find("stack traceback", 1, true) then
+                    body = body .. "\n" .. e.stack
+                end
+                Push("errors", MAX_ERRORS, "[BugGrabber] " .. body, MAX_ERR_LEN)
+                added = added + 1
+            end
+        end
+    end
+    DB.bgSynced = n
+    return added
+end
+
 local function ImportBugSack()
     local grab = _G.BugGrabber
     local data = grab and grab.BugSackData
