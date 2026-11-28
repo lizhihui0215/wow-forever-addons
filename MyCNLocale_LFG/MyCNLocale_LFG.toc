@@ -1,0 +1,13 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Title: |cff00ccff汉化 · 寻求组队增强 (LFG - How It Should Be)|r
+## Title-zhCN: |cff00ccff汉化 · 寻求组队增强 (LFG - How It Should Be)|r
+## Notes-zhCN: 运行时全面汉化 LFG - How It Should Be 的主界面、筛选器、下拉菜单、密语收件箱、详情面板与选项窗口（主插件更新不覆盖）。
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## Dependencies: MyCNLocale
+## OptionalDeps: LFG - How It Should Be
+
+MyCNLocale_LFG.lua

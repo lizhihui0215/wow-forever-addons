@@ -1,0 +1,252 @@
+if GetLocale() ~= "zhCN" then return end
+
+local Hub = _G.MyCNLocale
+
+local EXACT = {
+    -- Top bar & filters
+    ["All playstyles"] = "全部玩法风格",
+    ["No playstyles"] = "无玩法风格",
+    ["Delist"] = "取消招募",
+    ["Delisted"] = "已取消招募",
+    ["Class Filter"] = "职业筛选",
+    ["Clear filters"] = "清除筛选",
+    ["Clear All"] = "全部清除",
+    ["Level range"] = "等级范围",
+    ["Minimum level"] = "最低等级",
+    ["Maximum level"] = "最高等级",
+    ["Leave blank for no limit."] = "留空表示不限等级。",
+    ["Minimum level must be at or below the maximum."] = "最低等级必须小于或等于最高等级。",
+    -- Headers & roles
+    ["Level"] = "等级",
+    ["Role"] = "职责",
+    ["Has"] = "已有",
+    ["Needs"] = "需求",
+    ["Filter Role"] = "筛选职责",
+    ["All roles"] = "全部职责",
+    ["Tank"] = "坦克",
+    ["Healer"] = "治疗",
+    ["DPS"] = "输出",
+    ["Choose your role"] = "选择你的职责",
+    ["Player roles"] = "玩家职责",
+    ["Waiting for roles"] = "等待选择职责",
+    ["No open roles"] = "无空缺职责",
+    ["Activity"] = "活动",
+    ["Activities"] = "活动列表",
+    ["Category"] = "分类",
+    ["Class"] = "职业",
+    ["Location"] = "位置",
+    ["Player location"] = "玩家位置",
+    ["Location unavailable"] = "位置不可用",
+    ["Check Locations"] = "查询位置",
+    ["Player"] = "玩家",
+    ["Solo Players"] = "单人玩家",
+    ["Group"] = "队伍",
+    ["Groups"] = "队伍列表",
+    ["Group leader"] = "队长",
+    ["Group information"] = "队伍信息",
+    ["Player information"] = "玩家信息",
+    ["Group details unavailable"] = "队伍详情不可用",
+    ["Player details are unavailable."] = "玩家详情不可用。",
+    ["Roster unavailable"] = "成员名单不可用",
+    ["Dungeon Finder group"] = "地下城查找器队伍",
+    ["Group Finder"] = "寻求组队",
+    ["Looking for Group"] = "寻求组队",
+    -- Listings & empty states
+    ["No listings"] = "暂无招募",
+    ["No listings found. Try another activity or refresh."] = "未找到招募，请切换活动或点击刷新。",
+    ["No listings match your filters."] = "没有符合当前筛选条件的招募。",
+    ["No loaded listings match these dungeons."] = "已加载的招募中无匹配这些副本的条目。",
+    ["Couldn't load listings. Click Refresh to try again."] = "无法加载招募列表，请点击刷新重试。",
+    ["Unnamed listing"] = "未命名招募",
+    ["Create listing"] = "创建招募",
+    ["Refresh listings"] = "刷新列表",
+    ["Searching…"] = "搜索中…",
+    ["Waiting to refresh..."] = "等待刷新...",
+    -- Bottom bar & actions
+    ["Options"] = "设置选项",
+    ["Addon options"] = "插件设置",
+    ["Group Finder settings"] = "寻求组队设置",
+    ["Whispers"] = "密语箱",
+    ["Whisper"] = "密语",
+    ["Invite"] = "邀请",
+    ["Invite player"] = "邀请玩家",
+    ["Accept"] = "接受",
+    ["Decline"] = "拒绝",
+    ["Close"] = "关闭",
+    ["Close Group Finder"] = "关闭寻求组队",
+    ["Move Group Finder"] = "移动寻求组队窗口",
+    ["Enable"] = "启用",
+    ["Disable"] = "禁用",
+    ["Reset defaults"] = "恢复默认",
+    ["Select all"] = "全选",
+    ["Request to join"] = "申请加入",
+    ["Reply"] = "回复",
+    ["Reply…"] = "回复…",
+    ["Reply unavailable"] = "无法回复",
+    ["Sending…"] = "发送中…",
+    ["Delete whisper"] = "删除密语",
+    ["Remove whisper"] = "移除密语",
+    ["Remove this conversation and its saved messages."] = "删除此对话及其保存的聊天记录。",
+    ["Conversation"] = "对话",
+    ["Message history"] = "历史消息",
+    ["No messages yet."] = "暂无消息。",
+    ["Note"] = "备注",
+    ["Public note"] = "公开备注",
+    ["Who"] = "查询",
+    ["Unknown"] = "未知",
+    ["Unknown player"] = "未知玩家",
+    ["Unavailable"] = "不可用",
+    ["Unavailable when in a group."] = "在队伍中时不可用。",
+    -- Playstyles
+    ["Playstyle"] = "玩法风格",
+    ["New Player Friendly"] = "新手友好",
+    ["Learning"] = "开荒学习",
+    ["Relaxed"] = "休闲轻松",
+    ["Serious"] = "效率认真",
+    ["Expert"] = "老手速推",
+    ["Auto match"] = "自动匹配",
+    ["Automatic"] = "自动",
+    -- Languages
+    ["Search languages"] = "搜索语言",
+    ["Default languages"] = "默认语言",
+    ["No languages selected."] = "未选择任何语言。",
+    ["Choose at least one search language."] = "请至少选择一种搜索语言。",
+    ["Click Refresh to apply your selected languages."] = "点击刷新以应用所选语言。",
+    ["Selected by the game's default language settings."] = "按游戏默认语言设置自动勾选。",
+    ["Chinese (Simplified)"] = "简体中文",
+    ["Chinese (Traditional)"] = "繁体中文",
+    ["English"] = "英语",
+    ["Korean"] = "韩语",
+    ["Russian"] = "俄语",
+    ["German"] = "德语",
+    ["French"] = "法语",
+    ["Italian"] = "意大利语",
+    ["Spanish (Spain)"] = "西班牙语（欧洲）",
+    ["Spanish (Latin America)"] = "西班牙语（拉美）",
+    ["Portuguese (Brazil)"] = "葡萄牙语（巴西）",
+    -- Distance & location hints
+    ["At dungeon"] = "在副本门口",
+    ["In dungeon or at entrance"] = "在副本内或门口",
+    ["Same zone"] = "同区域",
+    ["Same zone as dungeon"] = "与副本同区域",
+    ["In same zone as dungeon"] = "与副本位于同一区域",
+    ["1-3 zones away"] = "相隔 1-3 个区域",
+    ["4+ zones away"] = "相隔 4 个以上区域",
+    ["Different continent"] = "不同大陆",
+    ["Other continent"] = "其他大陆",
+    ["Distance unknown"] = "距离未知",
+    ["Zone distance unknown"] = "区域距离未知",
+    ["Zone not confirmed"] = "区域未确认",
+    -- Options & custom messages
+    ["Features"] = "功能开关",
+    ["Appearance"] = "外观设置",
+    ["Alpha"] = "透明度",
+    ["Resize"] = "缩放大小",
+    ["Colorblind mode"] = "色盲模式",
+    ["Controller"] = "手柄设置",
+    ["Controller settings"] = "手柄按键设置",
+    ["Press a button..."] = "请按下按键...",
+    ["Chat and group details panel"] = "聊天与队伍详情面板",
+    ["Whispers list below Group Finder"] = "在寻求组队下方显示密语列表",
+    ["Themed group invitations"] = "使用美化主题组队邀请弹窗",
+    ["Group invitation"] = "组队邀请",
+    ["Invite Message"] = "邀请密语模板",
+    ["Request to Join Message"] = "申请加入密语模板",
+    ["Recruitment whisper with Invite"] = "邀请时自动发送招募密语",
+    ["Use custom invite message"] = "使用自定义邀请密语",
+    ["Whisper Example"] = "密语示例",
+    ["Check message"] = "检查消息",
+    ["Sent when you click Request to Join."] = "点击“申请加入”时自动发送。",
+    ["Sent with Invite while you have an active listing."] = "你在招募期间点击“邀请”时自动发送。",
+    ["Send your custom invite whisper to this group."] = "向该队伍发送你的自定义申请密语。",
+    ["Send your recruitment whisper with Invite only while your own activity listing is active."] = "仅在你发布招募期间，点击邀请时附带发送招募密语。",
+    ["Click to fill in your default invite request text. You can edit it before pressing Enter to send."] = "点击填入默认申请密语，按回车发送前可自行修改。",
+    ["Not applied. Check the message above."] = "未生效，请检查上方提示。",
+    ["Not applied. Edit this message to apply it."] = "未生效，请编辑此消息后应用。",
+    ["The invite message is empty."] = "邀请消息为空。",
+    ["The message template is too long."] = "消息模板过长。",
+    -- Tooltips & sorting
+    ["Show groups and players matching any selected playstyle."] = "显示符合所选玩法风格的队伍与玩家。",
+    ["Show groups with an open spot for every selected role. This filters groups only."] = "仅显示缺少所选全部职责的队伍（仅筛选队伍）。",
+    ["Show groups with every selected role. This filters groups only."] = "仅显示已包含所选全部职责的队伍（仅筛选队伍）。",
+    ["Show players of any role."] = "显示任意职责的玩家。",
+    ["Sort by the activity shown in each listing."] = "按招募显示的活动排序。",
+    ["Sort by the solo player's level or the group leader's level."] = "按单人玩家等级或队长等级排序。",
+    ["Sort players by role, then group players of the same role by class."] = "先按职责排序，再按职业分组。",
+}
+
+local PREFIX = {
+    { "^(%d+) listings?$", "%1 条招募" },
+    { "^Languages %((%d+)%)$", "语言 (%1)" },
+    { "^Whispers %((%d+)%)$", "密语 (%1)" },
+    { "^Playstyles %((%d+)%)$", "玩法 (%1)" },
+    { "^Roles %((%d+)%)$", "职责 (%1)" },
+    { "^Group Finder listing %((%d+)%)$", "寻求组队招募 (%1)" },
+    { "^(%d+)/255 characters$", "%1/255 字符" },
+    { "^(%d+) sec ago$", "%1 秒前" },
+    { "^(%d+) min ago$", "%1 分钟前" },
+    { "^(%d+) hr ago$", "%1 小时前" },
+    { "^To (.-): $", "发给 %1：" },
+    { "^Show players offering any of: ", "显示可担任以下职责的玩家：" },
+    { "^Displaying ", "正在显示 " },
+    { "^Hiding ", "已隐藏 " },
+    { "^No filter for ", "未筛选 " },
+    { " %(you%)$", " (你)" },
+}
+
+local function TranslateOpenMenus()
+    if _G.DropDownList1 and _G.DropDownList1:IsShown() then
+        Hub.TranslateFrame(_G.DropDownList1, EXACT, PREFIX)
+    end
+    if _G.Menu and _G.Menu.GetManager then
+        local mgr = _G.Menu.GetManager()
+        if mgr and mgr.GetOpenMenu then
+            local openMenu = mgr:GetOpenMenu()
+            if openMenu then
+                Hub.TranslateFrame(openMenu, EXACT, PREFIX)
+            end
+        end
+    end
+end
+
+local function TranslateAllLFG()
+    local translatedAny = false
+    for _, name in ipairs({
+        "LFGParentFrame",
+        "LFGBrowseFrame",
+        "LFGListingFrame",
+        "LFGEnhancedOptionsFrame",
+        "LFGEnhancedBrowseTooltip",
+        "LFGHowItShouldBeNativeConfirm",
+    }) do
+        local f = _G[name]
+        if f and f:IsShown() then
+            Hub.TranslateFrame(f, EXACT, PREFIX)
+            translatedAny = true
+        end
+    end
+    if translatedAny then
+        TranslateOpenMenus()
+        if _G.GameTooltip and _G.GameTooltip:IsShown() then
+            Hub.TranslateFrame(_G.GameTooltip, EXACT, PREFIX)
+        end
+    end
+end
+
+-- Lightweight throttled updater: only does work while LFG or its Options window is actually open
+local driver = CreateFrame("Frame")
+local acc = 0
+driver:SetScript("OnUpdate", function(_, elapsed)
+    acc = acc + elapsed
+    if acc < 0.15 then return end
+    acc = 0
+    TranslateAllLFG()
+end)
+
+driver:RegisterEvent("PLAYER_LOGIN")
+driver:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+driver:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
+driver:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+driver:SetScript("OnEvent", function()
+    C_Timer.After(0, TranslateAllLFG)
+end)

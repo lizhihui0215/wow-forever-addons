@@ -25,6 +25,7 @@ WOW/
 ├── MyCNLocale_EasyMarks/      # 汉化 · EasyMarks 标记轮盘
 ├── MyCNLocale_GSE/            # 汉化 · GSE 一键宏
 ├── MyCNLocale_ItemRack/       # 汉化 · ItemRack 一键换装
+├── MyCNLocale_LFG/            # 汉化 · 寻求组队增强（LFG - How It Should Be）
 ├── MyCNLocale_MBB/            # 汉化 · 小地图图标收纳
 ├── MyCNLocale_SGJ/            # 汉化 · Sharpie 装备评分
 ├── MyCNLocale_SilverDragon/   # 汉化 · SilverDragon 稀有怪
@@ -101,6 +102,7 @@ ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 | `MyCNLocale_EasyMarks` | 1.0.0 | 汉化 EasyMarks 标记轮盘的按键绑定菜单 | — | MyCNLocale |
 | `MyCNLocale_GSE` | 1.0.0 | 补全 GSE 中文语言包零星英文词条 | — | MyCNLocale |
 | `MyCNLocale_ItemRack` | 1.0.0 | 汉化 ItemRack 常规设置、自动队列、套装管理与事件换装 | — | MyCNLocale |
+| `MyCNLocale_LFG` | 1.0.0 | 运行时汉化 LFG - How It Should Be 的主界面、筛选器、密语收件箱、详情面板与选项窗口 | — | MyCNLocale |
 | `MyCNLocale_MBB` | 1.0.0 | 汉化 MinimapButtonButton 系统设置 | — | MyCNLocale |
 | `MyCNLocale_SGJ` | 1.0.0 | 为 Sharpie's Gear Judge 注入 525 条缺失的中文词条 | — | MyCNLocale |
 | `MyCNLocale_SilverDragon` | 1.0.0 | 汉化 SilverDragon 与其地图覆盖模块的全部设置菜单 | — | MyCNLocale |
@@ -111,7 +113,7 @@ ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 - **GearInsight_Forever** —— `EA2GIBridge`、`GI_BaganatorCompat` 的必要前置
 - **Baganator** —— `GI_BaganatorCompat` 使用
 - **SharpiesGearJudge** —— `SharpieSpecArrows`、`SharpieOffspecToast` 的必要前置
-- 汉化对应插件：BuyEmAllForeverFix、Details、EasyMarksForever、GSE、ItemRackForever、MinimapButtonButton、SilverDragon
+- 汉化对应插件：BuyEmAllForeverFix、Details、EasyMarksForever、GSE、ItemRackForever、MinimapButtonButton、SilverDragon、LFG - How It Should Be
 
 以上请从 CurseForge 或新手盒子获取。第三方插件的版权归各原作者所有，本仓库不含任何第三方原文件。
 

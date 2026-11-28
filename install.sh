@@ -24,6 +24,7 @@ SIMPLE_ADDONS=(
   MyCNLocale_MBB
   MyCNLocale_SGJ
   MyCNLocale_SilverDragon
+  MyCNLocale_LFG
   AddonDebugBoard
   SharpieSpecArrows
   SharpieOffspecToast
