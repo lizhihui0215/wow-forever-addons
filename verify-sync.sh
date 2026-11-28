@@ -13,11 +13,10 @@ SIMPLE_ADDONS=(
   MyCNLocale_EasyMarks MyCNLocale_GSE MyCNLocale_ItemRack MyCNLocale_MBB
   MyCNLocale_SGJ MyCNLocale_SilverDragon
   AddonDebugBoard
+  SharpieSpecArrows SharpieOffspecToast
 )
 NESTED_ADDONS=(
   "EasyAuction:EA_ShiftTotal"
-  "SharpiesGearJudge:SharpieSpecArrows"
-  "SharpiesGearJudge:SharpieOffspecToast"
 )
 
 usage() { echo "用法: ./verify-sync.sh [--game <路径>]"; }

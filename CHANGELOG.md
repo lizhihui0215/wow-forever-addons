@@ -4,6 +4,10 @@
 
 ## 2026-11-28
 
+### 变更
+
+- **部署结构** —— `SharpieSpecArrows`、`SharpieOffspecToast` 从树状子插件改为 `AddOns` 一级独立插件（`.toc` 里 `## Dependencies: SharpiesGearJudge` 声明依赖）。起因：15:50 重装 SharpiesGearJudge 整目录时，把放在父目录内的真身一起删掉，只剩一级软链指向空路径，游戏内两个模块静默失效。改后主插件整包升级不会再带走我们的模块；`EA_ShiftTotal` 仍为树状（它需要在 EasyAuction 目录内）。`install.sh`/`sync.sh`/`verify-sync.sh` 的 `SIMPLE_ADDONS` 增加这两项，`NESTED_ADDONS` 只留 `EasyAuction:EA_ShiftTotal`。
+
 ### 新增
 
 - **AddonDebugBoard 1.0.0** —— 小地图便签图标按钮打开的自建插件调试台，5 个分页：错误（`seterrorhandler` 全局捕获，非插件自身报错也能收）、输出（包装 `DEFAULT_CHAT_FRAME.AddMessage`，按自建模块标记白名单采集，可切全量聊天）、模块（17 个模块加载状态/版本/第三方依赖就绪）、环境（版本、角色、天赋组、专精、缩放、插件数、Lua 内存）、报告（合成纯文本一键全选复制）。环形缓冲 60/120 条，单条截断 900/320 字符，刷新 0.25 秒节流，新错误在小地图按钮上显示红点。命令 `/adb`、`/adb report`、`/adb clear`、`/adb chat on|off`、`/adb log 文字`。零第三方改动。加强：错误按来源插件（从 `Interface/AddOns/<名>/` 解析）分组、输出按模块标记分组、每次登录/重载插入会话分隔行、监听 `ADDON_LOAD_FAILED`、支持从 BugSack/!BugGrabber 尽力导入历史错误，并对外暴露 `AddonDebugBoardLog(tag, msg)` 供其它模块上报被 pcall 吞掉的错误。另：调试台包装全局 `print`（`/adb print on|off`），自研模块的 print 不再依赖标记即可采集；`EA2GIBridge`/`GI_BaganatorCompat`/`EA_ShiftTotal`/`SharpieSpecArrows` 的诊断出口与 `SharpieOffspecToast` 的判定异常已转发进调试台。再加强：错误与本模块桥接日志统一附 `debugstack`（20 帧、截断 1000 字符，直接给出 `文件:行号`），桥接默认从调用那一行起抓、支持自传 trace；错误页列最近 10 条、输出页 30 条、报告 8/15 条，避免 EditBox 卡顿。采集改为默认手动：不采 print/聊天，只有报错与 `/adb log` 进面板；`/adb auto on|off`（或面板「自动捕获」）临时切自动调试做全量采集，复现完关回手动。

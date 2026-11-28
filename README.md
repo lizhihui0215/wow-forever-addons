@@ -63,22 +63,17 @@ cd /Users/lizhihui/Workspace/WOW
 /Applications/World of Warcraft/_forever_/Interface/AddOns/
 ```
 
-3. 两个「子插件」按树状结构摆放，客户端只扫 AddOns 一级目录，靠软链加载：
+3. 三个子插件的摆放：
 
 ```bash
 cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
 
-# EA_ShiftTotal：真身放进 EasyAuction，再建一级软链
+# SharpieSpecArrows / SharpieOffspecToast：直接放一级目录
+# （toc 里 ## Dependencies: SharpiesGearJudge）。主插件整包升级不会删掉它们。
+
+# EA_ShiftTotal：仍需树状，真身放进 EasyAuction，再建一级软链
 mv EA_ShiftTotal EasyAuction/EA_ShiftTotal
 ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
-
-# SharpieSpecArrows：真身放进 SharpiesGearJudge，再建一级软链
-mv SharpieSpecArrows SharpiesGearJudge/SharpieSpecArrows
-ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
-
-# SharpieOffspecToast：同上，真身放进 SharpiesGearJudge
-mv SharpieOffspecToast SharpiesGearJudge/SharpieOffspecToast
-ln -sfn SharpiesGearJudge/SharpieOffspecToast SharpieOffspecToast
 ```
 
 4. 启动游戏，在插件列表里勾选本次新增的条目。首次进游戏后：

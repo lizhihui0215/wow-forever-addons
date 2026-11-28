@@ -16,11 +16,12 @@
 2. **不碰 `WTF` 存档**，不删任何未备份的目录。
 3. 每次改动都要更新 `CHANGELOG.md`（按日期，用 Added / Changed / Fixed / Removed 分类）。
 4. 提交信息用中文，写清模块名与做了什么。
-5. 子插件必须保持树状结构：真身在父插件目录，`AddOns` 一级放相对软链
-   （客户端只扫一级目录）：
-   - `EasyAuction/EA_ShiftTotal` + `AddOns/EA_ShiftTotal`
-   - `SharpiesGearJudge/SharpieSpecArrows` + `AddOns/SharpieSpecArrows`
-   - `SharpiesGearJudge/SharpieOffspecToast` + `AddOns/SharpieOffspecToast`
+5. 子插件默认做成 **`AddOns` 一级独立插件**，用 `## Dependencies:` 声明依赖的第三方主插件 ——
+   这样主插件整包升级（覆盖整个目录）不会把我们自己的模块带走：
+   - `AddOns/SharpieSpecArrows`（依赖 `SharpiesGearJudge`）
+   - `AddOns/SharpieOffspecToast`（依赖 `SharpiesGearJudge`）
+   只有确实需要和父插件共用同一目录时才用树状（真身在父目录 + 一级相对软链），
+   目前仅 `EasyAuction/EA_ShiftTotal` + `AddOns/EA_ShiftTotal` 一条。
 
 ## 双向同步（每次改完必做）
 

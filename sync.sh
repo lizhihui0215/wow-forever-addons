@@ -25,12 +25,12 @@ SIMPLE_ADDONS=(
   MyCNLocale_SGJ
   MyCNLocale_SilverDragon
   AddonDebugBoard
+  SharpieSpecArrows
+  SharpieOffspecToast
 )
 
 NESTED_ADDONS=(
   "EasyAuction:EA_ShiftTotal"
-  "SharpiesGearJudge:SharpieSpecArrows"
-  "SharpiesGearJudge:SharpieOffspecToast"
 )
 
 usage() {
