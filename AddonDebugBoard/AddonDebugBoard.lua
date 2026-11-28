@@ -45,11 +45,34 @@ end
 -- -------------------------------------------------------------
 -- 日志缓冲
 -- -------------------------------------------------------------
+-- 从报错堆栈里认出来源插件：Interface/AddOns/<名字>/...
+local function SourceOf(text)
+    local m = text:match("AddOns/([%w_%-%.]+)/")
+    if m then return (m:gsub("/$", "")) end
+    m = text:match("AddOns/([%w_%-%.]+)%.lua")
+    if m then return m end
+    return "Unknown"
+end
+
+-- 输出行的第一个方括号标记，作为分组用的标签
+local function TagOf(text)
+    if text:find("-----", 1, true) == 1 then return "会话" end
+    local m = text:match("%[([^%]]+)%]")
+    if m and #m <= 32 then return m end
+    return "(无标记)"
+end
+
 local function Push(key, cap, text, maxLen)
     if not DB or DB.paused then return end
     local list = DB[key]
     if type(list) ~= "table" then list = {}; DB[key] = list end
-    list[#list + 1] = { t = Now(), text = Trunc(text, maxLen) }
+    local entry = { t = Now(), text = Trunc(text, maxLen) }
+    if key == "errors" then
+        entry.src = SourceOf(entry.text)
+    else
+        entry.tag = TagOf(entry.text)
+    end
+    list[#list + 1] = entry
     while #list > cap do table.remove(list, 1) end
     if key == "errors" then
         DB.newErrors = (DB.newErrors or 0) + 1
@@ -270,12 +293,36 @@ local function EnvLines()
 end
 
 -- -------------------------------------------------------------
+-- 分组（按来源插件 / 按模块标记）
+-- -------------------------------------------------------------
+local function GroupBy(list, field)
+    local groups, order = {}, {}
+    for i = #list, 1, -1 do
+        local e = list[i]
+        local key = e[field] or "其他"
+        local g = groups[key]
+        if not g then
+            g = {}
+            groups[key] = g
+            order[#order + 1] = key
+        end
+        g[#g + 1] = e
+    end
+    table.sort(order, function(a, b)
+        local na, nb = #groups[a], #groups[b]
+        if na ~= nb then return na > nb end
+        return a < b
+    end)
+    return groups, order
+end
+
+-- -------------------------------------------------------------
 -- 各页文本
 -- -------------------------------------------------------------
 local function RenderErrors()
     local L = {}
     local n = DB and DB.errors and #DB.errors or 0
-    L[#L + 1] = string.format("错误 %d 条（最多保留 %d，最新在最上）", n, MAX_ERRORS)
+    L[#L + 1] = string.format("错误 %d 条（最多保留 %d，按来源插件分组）", n, MAX_ERRORS)
     L[#L + 1] = string.rep("-", 56)
     if n == 0 then
         L[#L + 1] = "暂无错误记录。"
@@ -283,9 +330,13 @@ local function RenderErrors()
         L[#L + 1] = "提示：运行时报错会自动记到这里（不需要额外设置）；"
         L[#L + 1] = "想把原版报错弹窗也一起打开，用 /console scriptErrors 1。"
     else
-        for i = n, 1, -1 do
-            local e = DB.errors[i]
-            L[#L + 1] = string.format("[%s] %s", tostring(e.t or "?"), tostring(e.text or ""))
+        local groups, order = GroupBy(DB.errors, "src")
+        for _, key in ipairs(order) do
+            local g = groups[key]
+            L[#L + 1] = string.format("【%s】%d 条", key, #g)
+            for i = #g, 1, -1 do
+                L[#L + 1] = string.format("  [%s] %s", tostring(g[i].t or "?"), tostring(g[i].text or ""))
+            end
             L[#L + 1] = ""
         end
     end
@@ -295,7 +346,7 @@ end
 local function RenderOutputs()
     local L = {}
     local n = DB and DB.output and #DB.output or 0
-    L[#L + 1] = string.format("输出 %d 条（最多保留 %d，最新在最上）", n, MAX_OUTPUT)
+    L[#L + 1] = string.format("输出 %d 条（最多保留 %d，按模块标记分组）", n, MAX_OUTPUT)
     L[#L + 1] = string.rep("-", 56)
     if n == 0 then
         L[#L + 1] = "暂无记录。"
@@ -304,9 +355,14 @@ local function RenderOutputs()
         L[#L + 1] = "[AH…、[GI…、[SGJ…）以及含 AddOns/ 堆栈的行。"
         L[#L + 1] = "想连普通聊天一起收，用 /adb chat on。"
     else
-        for i = n, 1, -1 do
-            local e = DB.output[i]
-            L[#L + 1] = string.format("[%s] %s", tostring(e.t or "?"), tostring(e.text or ""))
+        local groups, order = GroupBy(DB.output, "tag")
+        for _, key in ipairs(order) do
+            local g = groups[key]
+            L[#L + 1] = string.format("【%s】%d 条", key, #g)
+            for i = #g, 1, -1 do
+                L[#L + 1] = string.format("  [%s] %s", tostring(g[i].t or "?"), tostring(g[i].text or ""))
+            end
+            L[#L + 1] = ""
         end
     end
     return table.concat(L, "\n")
@@ -338,23 +394,11 @@ local function RenderReport()
     local mods = ModuleLines()
     for i = 1, #mods do L[#L + 1] = mods[i] end
     L[#L + 1] = ""
-    L[#L + 1] = string.format("【错误】%d 条", DB and DB.errors and #DB.errors or 0)
-    if DB and DB.errors then
-        local n = #DB.errors
-        if n == 0 then L[#L + 1] = "（无）" end
-        for i = n, 1, -1 do
-            L[#L + 1] = string.format("[%s] %s", tostring(DB.errors[i].t or "?"), tostring(DB.errors[i].text or ""))
-        end
-    end
+    L[#L + 1] = "【错误】"
+    L[#L + 1] = RenderErrors()
     L[#L + 1] = ""
-    L[#L + 1] = string.format("【输出】%d 条", DB and DB.output and #DB.output or 0)
-    if DB and DB.output then
-        local n = #DB.output
-        if n == 0 then L[#L + 1] = "（无）" end
-        for i = n, 1, -1 do
-            L[#L + 1] = string.format("[%s] %s", tostring(DB.output[i].t or "?"), tostring(DB.output[i].text or ""))
-        end
-    end
+    L[#L + 1] = "【输出】"
+    L[#L + 1] = RenderOutputs()
     L[#L + 1] = ""
     L[#L + 1] = "=== 报告结束，整段复制发给开发即可 ==="
     return table.concat(L, "\n")
@@ -400,6 +444,28 @@ end
 local function SelectTab(i)
     currentTab = i
     Refresh()
+end
+
+-- BugSack / !BugGrabber 若存在，尽力把它的错误也拉进来（结构不识别时返回 0）
+local function ImportBugSack()
+    local grab = _G.BugGrabber
+    local data = grab and grab.BugSackData
+    if type(data) ~= "table" then return 0, "未检测到 BugSack / !BugGrabber" end
+    local count = 0
+    for _, v in pairs(data) do
+        if count >= 20 then break end
+        if type(v) == "table" then
+            local msg = v.message or v.msg or v.err or v.error or v.text
+            if type(msg) == "string" then
+                Push("errors", MAX_ERRORS, msg, MAX_ERR_LEN)
+                count = count + 1
+            end
+        elseif type(v) == "string" and #v > 10 then
+            Push("errors", MAX_ERRORS, v, MAX_ERR_LEN)
+            count = count + 1
+        end
+    end
+    return count
 end
 
 function UpdateTabs()
@@ -519,6 +585,15 @@ local function CreatePanel()
     addBtn("全量聊天", 84, function()
         DB.captureAllChat = not DB.captureAllChat
         Refresh()
+    end)
+    addBtn("导入BugSack", 88, function()
+        local n, why = ImportBugSack()
+        if n and n > 0 then
+            statusText:SetText(string.format("已从 BugSack 导入 %d 条", n))
+            Refresh()
+        else
+            statusText:SetText(why or "BugSack 里没有可导入的错误")
+        end
     end)
 
     statusText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -694,13 +769,29 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:SetScript("OnEvent", function(_, event, arg)
+ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+ev:RegisterEvent("ADDON_LOAD_FAILED")
+ev:SetScript("OnEvent", function(_, event, arg, arg2)
     if event == "ADDON_LOADED" and arg == ADDON then
         InitDB()
         InstallHooks()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        if not DB then InitDB() end
+        local kind = arg and "登录" or (arg2 and "重载" or "切换区域")
+        Push("output", MAX_OUTPUT, string.format("----- 会话开始（%s）-----", kind), MAX_OUT_LEN)
+        if panel and panel:IsShown() then Refresh() end
+    elseif event == "ADDON_LOAD_FAILED" then
+        Push("errors", MAX_ERRORS, string.format("ADDON_LOAD_FAILED：%s —— %s", tostring(arg), tostring(arg2)), MAX_ERR_LEN)
     elseif event == "PLAYER_LOGIN" then
         if not DB then InitDB() end
         CreateMinimapButton()
         if panel and panel:IsShown() then Refresh() end
     end
 end)
+
+-- 供其它自建模块在 pcall 失败时上报：AddonDebugBoardLog("模块名", err)
+_G.AddonDebugBoardLog = function(tag, msg)
+    if not DB then pcall(InitDB) end
+    if not DB then return end
+    pcall(Push, "output", MAX_OUTPUT, string.format("[%s] %s", tostring(tag or "Log"), tostring(msg)), MAX_OUT_LEN)
+end
