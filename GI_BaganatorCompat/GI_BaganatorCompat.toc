@@ -1,0 +1,11 @@
+## Interface: 16001, 11507
+## Title: GI Baganator Buttons Compat
+## Title-zhCN: GI 清背包按钮 · Baganator 兼容层
+## Notes: Standalone compatibility layer: mounts GearInsight cleanup / sell-junk buttons onto Baganator backpack frames of any skin. Does not modify GearInsight or Baganator files.
+## Notes-zhCN: 独立兼容层：把 GearInsight 的「清背包 / 卖垃圾」按钮挂到任意皮肤的 Baganator 背包帧上；不改动 GearInsight / Baganator 原文件。
+## Author: Doubao
+## Version: 1.0.0
+## OptionalDeps: GearInsight_Forever, Baganator
+## IconTexture: Interface\Icons\INV_Misc_Bag_07
+
+GI_BaganatorCompat.lua

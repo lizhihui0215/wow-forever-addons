@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: |cff00ccffSharpie 三系箭头模块|r
+## Title-zhCN: |cff00ccffSharpie 三系箭头模块|r
+## Notes: 给 Sharpie's Gear Judge 加上三系提升箭头：绿=惩戒 金=神圣 橙=防护。背包角标、需求/贪婪框、tooltip 都给。
+## Notes-zhCN: 主插件升级时不会覆盖这个模块。依赖 SharpiesGearJudge。
+## Author: 自建
+## Version: 1.0.0
+## Dependencies: SharpiesGearJudge
+## SavedVariables: SharpieSpecArrowsDB
+## X-Category: Interface
+
+SpecArrows.lua

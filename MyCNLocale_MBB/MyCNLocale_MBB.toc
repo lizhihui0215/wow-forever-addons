@@ -1,0 +1,13 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Title: |cff00ccff汉化 · 小地图图标收纳 (MBB)|r
+## Title-zhCN: |cff00ccff汉化 · 小地图图标收纳 (MBB)|r
+## Notes-zhCN: 运行时汉化 MinimapButtonButton 的系统设置选项（主插件更新不覆盖）。
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## Dependencies: MyCNLocale
+## OptionalDeps: MinimapButtonButton
+
+MyCNLocale_MBB.lua

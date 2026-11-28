@@ -1,0 +1,13 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Title: |cff00ccff汉化 · Sharpie 装备评分裁判|r
+## Title-zhCN: |cff00ccff汉化 · Sharpie 装备评分裁判|r
+## Notes-zhCN: 为 Sharpie's Gear Judge 动态注入 525 条缺失的简体中文界面、专精配置与附魔词条（主插件更新不覆盖）。
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## Dependencies: MyCNLocale
+## OptionalDeps: SharpiesGearJudge
+
+MyCNLocale_SGJ.lua

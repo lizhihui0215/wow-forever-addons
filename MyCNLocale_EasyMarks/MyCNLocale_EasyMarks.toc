@@ -1,0 +1,13 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Title: |cff00ccff汉化 · EasyMarks 标记轮盘|r
+## Title-zhCN: |cff00ccff汉化 · EasyMarks 标记轮盘|r
+## Notes-zhCN: 运行时汉化 EasyMarksForever 的按键绑定菜单名称（主插件更新不覆盖）。
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## Dependencies: MyCNLocale
+## OptionalDeps: EasyMarksForever
+
+MyCNLocale_EasyMarks.lua

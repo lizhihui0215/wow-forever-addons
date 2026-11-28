@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: EA2GI Bridge
+## Title-zhCN: EA → GearInsight 价格桥
+## Notes: Read EasyAuction auction quotes and write them into GearInsight's scan price slot. Standalone bridge, does not modify either addon.
+## Notes-zhCN: 把 EasyAuction 单件行情写入 GearInsight 扫描价槽位；独立桥接子插件，不改动 EasyAuction / GearInsight 原文件。
+## Author: Doubao
+## Version: 1.0.0
+## OptionalDeps: EasyAuction
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+
+EA2GIBridge.lua

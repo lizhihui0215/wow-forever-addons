@@ -1,0 +1,13 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Title: |cff00ccff汉化 · ItemRack 一键换装|r
+## Title-zhCN: |cff00ccff汉化 · ItemRack 一键换装|r
+## Notes-zhCN: 运行时汉化 ItemRackForever 的常规设置、自动队列、套装管理、事件换装与提示信息（主插件更新不覆盖）。
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## Dependencies: MyCNLocale
+## OptionalDeps: ItemRackForever
+
+MyCNLocale_ItemRack.lua

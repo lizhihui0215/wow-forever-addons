@@ -1,0 +1,13 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Title: |cff00ccff汉化 · Details! 伤害统计补全|r
+## Title-zhCN: |cff00ccff汉化 · Details! 伤害统计补全|r
+## Notes-zhCN: 补全 Details! 简体中文语言包中缺失的 18 条词条（主插件更新不覆盖）。
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## Dependencies: MyCNLocale
+## OptionalDeps: Details
+
+MyCNLocale_Details.lua

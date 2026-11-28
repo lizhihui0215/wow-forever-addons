@@ -1,0 +1,5 @@
+## Interface: 120105,16001
+## Title: AH Profit Export
+## SavedVariables: AHProfitExportDB
+## Dependencies: EasyAuction
+AHProfitExport.lua

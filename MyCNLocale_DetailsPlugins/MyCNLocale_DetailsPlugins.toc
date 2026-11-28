@@ -1,0 +1,13 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Title: |cff00ccff汉化 · Details 扩展模块（仇恨/首领/坦克）|r
+## Title-zhCN: |cff00ccff汉化 · Details 扩展模块（仇恨/首领/坦克）|r
+## Notes-zhCN: 运行时汉化 Details_TinyThreat、Details_EncounterDetails、Details_Vanguard 等英文子模块（主插件更新不覆盖）。
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## Dependencies: MyCNLocale
+## OptionalDeps: Details, Details_TinyThreat, Details_EncounterDetails, Details_Vanguard, Details_Compare2, Details_RaidCheck, Details_Streamer
+
+MyCNLocale_DetailsPlugins.lua

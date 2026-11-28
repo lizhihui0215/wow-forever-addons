@@ -1,0 +1,12 @@
+## Interface: 16001
+## Category: 我的汉化补丁
+## Title: |cff00ccff独立汉化补丁 (总控)|r
+## Title-zhCN: |cff00ccff独立汉化补丁 (总控)|r
+## Notes-zhCN: 独立运行的插件汉化框架，各插件汉化以子模块形式挂载在下方，主插件更新时不会被覆盖。
+## Notes: Standalone Chinese localization hub for WoW Forever addons.
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Author: LocalCN
+## Version: 1.0.0
+## LoadOnDemand: 0
+
+MyCNLocale.lua
