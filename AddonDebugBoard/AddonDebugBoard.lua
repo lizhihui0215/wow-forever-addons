@@ -895,6 +895,171 @@ local function EnsureButton()
 end
 
 -- -------------------------------------------------------------
+-- 游戏自带「界面 → 插件」里的设置页：和 Baganator / PallyPower 一样出现在同一个列表
+-- 可配置：小地图按钮显示/隐藏、角度、锁定、BugSack 推送、全量捕获
+-- -------------------------------------------------------------
+local optionsPanel
+
+local function RefreshLDBIcon()
+    local lib = LibStub and LibStub("LibDBIcon-1.0", true)
+    if lib and ldbIconObj then pcall(lib.Refresh, lib, "AddonDebugBoard", DB.minimap) end
+end
+
+local function SetupOptionsPanel()
+    if optionsPanel then return end
+    local p = CreateFrame("Frame", "AddonDebugBoardOptionsPanel")
+    p.name = "自建插件调试台"
+    p:Hide()
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("自建插件统一调试台")
+
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    sub:SetWidth(540)
+    sub:SetWordWrap(true)
+    sub:SetJustifyH("LEFT")
+    sub:SetText("小地图按钮 + 统一调试面板。下面的开关改完立刻生效，并写进 SavedVariables。")
+
+    local y = -74
+    local refreshers = {}
+
+    local function mkCheck(label, getter, setter, tip)
+        local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+        cb:SetSize(26, 26)
+        cb:SetPoint("TOPLEFT", 16, y)
+        local t = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        t:SetPoint("LEFT", cb, "RIGHT", 6, 0)
+        t:SetText(label)
+        if tip then
+            local h = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            h:SetPoint("TOPLEFT", cb, "BOTTOMLEFT", 30, 2)
+            h:SetWidth(500)
+            h:SetWordWrap(true)
+            h:SetJustifyH("LEFT")
+            h:SetText(tip)
+            y = y - 52
+        else
+            y = y - 34
+        end
+        cb:SetScript("OnClick", function(self)
+            setter(self:GetChecked() and true or false)
+            cb:SetChecked(getter())
+        end)
+        refreshers[#refreshers + 1] = function() cb:SetChecked(getter()) end
+        return cb
+    end
+
+    mkCheck("显示小地图按钮", function()
+        return not (DB.minimap and DB.minimap.hide)
+    end, function(v)
+        DB.minimap.hide = not v
+        RefreshLDBIcon()
+    end, "关掉后按钮收进 MBB 图标盒（不是删除）。要重新出现，勾回来即可。")
+
+    mkCheck("锁定按钮位置", function()
+        return DB.minimap and DB.minimap.lock
+    end, function(v)
+        DB.minimap.lock = v
+        RefreshLDBIcon()
+    end, "锁定后图标盒里不能再拖动这个按钮。")
+
+    mkCheck("错误推送到 BugSack", function()
+        return DB.toBugSack
+    end, function(v)
+        DB.toBugSack = v
+    end, "开：自建插件的报错和诊断会以「【自建插件】…」出现在 BugSack 窗口，随游戏保存。")
+
+    mkCheck("全量捕获（自动调试）", function()
+        return DB.autoMode
+    end, function(v)
+        DB.autoMode = v
+    end, "开：print、聊天、Lua 报错全部进调试台，用于抓偶发问题。")
+
+    -- 角度调节
+    local angTitle = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    angTitle:SetPoint("TOPLEFT", 16, y)
+    angTitle:SetText("按钮角度")
+
+    local angValue = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    angValue:SetPoint("LEFT", angTitle, "RIGHT", 12, 0)
+
+    local function setAngle(deg)
+        deg = math.floor(deg)
+        if deg < 0 then deg = deg + 360 end
+        if deg >= 360 then deg = deg - 360 end
+        DB.minimapAngle = deg
+        if type(DB.minimap) ~= "table" then DB.minimap = { hide = false, minimapPos = deg, lock = false } end
+        DB.minimap.minimapPos = deg
+        RefreshLDBIcon()
+        angValue:SetText(string.format("%d°", deg))
+    end
+
+    local bx = 16
+    local function place(b, w)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 16 + bx, y - 22)
+        bx = bx + w + 6
+    end
+    local bMinus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    bMinus:SetSize(30, 22); bMinus:SetText("-"); place(bMinus, 30)
+    bMinus:SetScript("OnClick", function() setAngle((DB.minimapAngle or 300) - 15) end)
+
+    local bPlus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    bPlus:SetSize(30, 22); bPlus:SetText("+"); place(bPlus, 30)
+    bPlus:SetScript("OnClick", function() setAngle((DB.minimapAngle or 300) + 15) end)
+
+    local bReset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    bReset:SetSize(76, 22); bReset:SetText("重置 300°"); place(bReset, 76)
+    bReset:SetScript("OnClick", function() setAngle(300) end)
+
+    angValue:SetPoint("LEFT", bReset, "RIGHT", 10, 0)
+    y = y - 60
+
+    -- 打开面板
+    local openBtn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    openBtn:SetSize(140, 24)
+    openBtn:SetPoint("TOPLEFT", 16, y)
+    openBtn:SetText("立即打开调试面板")
+    openBtn:SetScript("OnClick", function() TogglePanel() end)
+    y = y - 40
+
+    local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", 16, y)
+    note:SetWidth(540)
+    note:SetWordWrap(true)
+    note:SetJustifyH("LEFT")
+    note:SetText("命令行等价：/adb 打开 · /adb btn [角度] 重建按钮 · /adb bs on|off 推送 BugSack · /adb report 生成报告")
+
+    local function RefreshOptions()
+        for i = 1, #refreshers do refreshers[i]() end
+        angValue:SetText(string.format("%d°", math.floor(DB.minimapAngle or 300)))
+    end
+    p.refresh = RefreshOptions
+    p:SetScript("OnShow", RefreshOptions)
+
+    -- 注册进「界面设置 → 插件」列表（新客户端用 Settings，老客户端退回 InterfaceOptions）
+    local registered = false
+    if Settings and Settings.RegisterCanvasLayoutCategory then
+        local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, p, "自建插件调试台")
+        if ok and cat then
+            pcall(Settings.RegisterAddOnCategory, cat)
+            registered = true
+        end
+    end
+    if not registered and InterfaceOptions_AddCategory then
+        local ok = pcall(InterfaceOptions_AddCategory, p)
+        registered = ok
+    end
+
+    optionsPanel = p
+    Push("output", MAX_OUTPUT, string.format("[设置页] 已在「界面→插件」注册：%s",
+        registered and "是" or "失败（用 /adb 命令）"), MAX_OUT_LEN)
+    if registered then pcall(RefreshOptions) end
+end
+
+-- -------------------------------------------------------------
 -- 命令
 -- -------------------------------------------------------------
 SLASH_ADDONDEBUGBOARD1 = "/adb"
@@ -1010,6 +1175,7 @@ ev:SetScript("OnEvent", function(_, event, arg, arg2)
         local kind = arg and "登录" or (arg2 and "重载" or "切换区域")
         Push("output", MAX_OUTPUT, string.format("----- 会话开始（%s）-----", kind), MAX_OUT_LEN)
         EnsureButton()
+        SetupOptionsPanel()
         if C_Timer and C_Timer.After then C_Timer.After(0.3, EnsureButton) end
         if panel and panel:IsShown() then Refresh() end
     elseif event == "ADDON_LOAD_FAILED" then
@@ -1017,6 +1183,7 @@ ev:SetScript("OnEvent", function(_, event, arg, arg2)
     elseif event == "PLAYER_LOGIN" then
         InstallHooks()
         EnsureButton()
+        SetupOptionsPanel()
         if C_Timer and C_Timer.After then C_Timer.After(0.3, EnsureButton) end
         if panel and panel:IsShown() then Refresh() end
     end
