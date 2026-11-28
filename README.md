@@ -32,6 +32,27 @@ WOW/
 
 ## 安装
 
+### 推荐：用脚本
+
+```bash
+cd /Users/lizhihui/Workspace/WOW
+./install.sh --dry-run   # 先看会动哪些文件
+./install.sh             # 备份同名目录后部署到客户端
+```
+
+脚本会自动处理两条软链结构，把被覆盖的旧目录备份到
+`~/Documents/WoW插件备份/<时间>-install/`（用相对路径命名，一级软链与父插件内真身不会重名）。
+
+常用参数：
+
+```bash
+./install.sh --game "/Applications/World of Warcraft/_forever_"   # 指定客户端
+./install.sh --uninstall                                          # 从客户端移除（先备份）
+./install.sh --no-backup                                          # 不备份（慎用）
+```
+
+### 手动安装
+
 1. 完全退出游戏客户端（`/reload` 不会重新扫描新增目录）。
 2. 把本仓库内每个插件目录复制到：
 
@@ -87,6 +108,20 @@ ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
 - 汉化对应插件：BuyEmAllForeverFix、Details、EasyMarksForever、GSE、ItemRackForever、MinimapButtonButton、SilverDragon
 
 以上请从 CurseForge 或新手盒子获取。第三方插件的版权归各原作者所有，本仓库不含任何第三方原文件。
+
+## 改完之后：同步回仓库
+
+每次改完插件（在客户端里调代码，或在仓库里改），跑一次：
+
+```bash
+cd /Users/lizhihui/Workspace/WOW
+./sync.sh --check   # 只看差异和游戏侧存在性
+./sync.sh           # 游戏 → 仓库 → commit → push
+```
+
+- 以**客户端里的文件**为准：`sync.sh` 把 `AddOns` 里的最新版本覆盖回仓库，自动处理两个嵌套真身的路径
+- 无变化会跳过提交；不想推送加 `--no-push`，自定义提交信息加 `-m "..."`
+- 反过来在仓库里改完，用 `./install.sh` 部署回客户端
 
 ## 卸载
 
