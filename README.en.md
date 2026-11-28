@@ -42,6 +42,7 @@ ln -sfn SharpiesGearJudge/SharpieOffspecToast SharpieOffspecToast
 | `EA_ShiftTotal` | 3.2 | Show stack total in brackets after the vendor and post-tax auction price lines | `/eat`, `/eat bug`, `/eat test` |
 | `SharpieSpecArrows` | 1.0.0 | Three-spec upgrade arrows for Sharpie's Gear Judge (bags, loot rolls, tooltips) | `/sgjarrows` |
 | `SharpieOffspecToast` | 1.0.0 | Blue alert when a looted item is also an upgrade for your other dual-spec talents; never auto-equips, yields to the original green toast | `/sot`, `/sot on/off`, `/sot threshold 3`, `/sot test` |
+| `AddonDebugBoard` | 1.0.0 | Minimap button opens a debug board: Lua errors, addon output, module status, environment, one-click copyable report | `/adb`, `/adb report` |
 | `MyCNLocale` + 9 sub-modules | 1.0.0 | Runtime Chinese localization hub (BuyEmAll, Details, DetailsPlugins, EasyMarks, GSE, ItemRack, MBB, SGJ, SilverDragon) | — |
 
 ## Notes

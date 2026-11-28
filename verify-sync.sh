@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 校验仓库与客户端里的 16 个自建插件是否一致
+# 校验仓库与客户端里的 17 个自建插件是否一致
 # 有差异时返回 1，并在末尾给出差异文件清单
 set -euo pipefail
 
@@ -12,6 +12,7 @@ SIMPLE_ADDONS=(
   MyCNLocale MyCNLocale_BuyEmAll MyCNLocale_Details MyCNLocale_DetailsPlugins
   MyCNLocale_EasyMarks MyCNLocale_GSE MyCNLocale_ItemRack MyCNLocale_MBB
   MyCNLocale_SGJ MyCNLocale_SilverDragon
+  AddonDebugBoard
 )
 NESTED_ADDONS=(
   "EasyAuction:EA_ShiftTotal"

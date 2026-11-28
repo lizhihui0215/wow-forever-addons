@@ -28,6 +28,7 @@ WOW/
 ├── MyCNLocale_MBB/            # 汉化 · 小地图图标收纳
 ├── MyCNLocale_SGJ/            # 汉化 · Sharpie 装备评分
 ├── MyCNLocale_SilverDragon/   # 汉化 · SilverDragon 稀有怪
+├── AddonDebugBoard/           # 调试台：小地图按钮 + 错误/输出/状态/报告
 ├── CHANGELOG.md
 └── README.md
 ```
@@ -85,6 +86,7 @@ ln -sfn SharpiesGearJudge/SharpieOffspecToast SharpieOffspecToast
    - `/ahprofit` —— 导出专业利润，之后 `/reload` 存盘
    - `/sgjarrows` —— 查看三系箭头状态
    - `/sot` —— 查看副天赋拾取提示状态（`/sot test` 可弹一张演示卡）
+   - `/adb` —— 打开调试台；出问题时点「生成报告」整段复制发我
 
 ## 插件清单
 
@@ -96,6 +98,7 @@ ln -sfn SharpiesGearJudge/SharpieOffspecToast SharpieOffspecToast
 | `EA_ShiftTotal` | 3.2 | 悬停 EasyAuction 物品时，在「卖店价」「拍卖价（税后）」右侧括号显示背包总价 | `/eat`、`/eat bug`、`/eat test` | EasyAuction |
 | `SharpieSpecArrows` | 1.0.0 | 给 Sharpie's Gear Judge 加三系提升箭头（惩戒绿 / 神圣蓝 / 防护橙），覆盖背包角标、roll 框、tooltip | `/sgjarrows` | SharpiesGearJudge |
 | `SharpieOffspecToast` | 1.0.0 | 拾取到对副天赋也是提升的装备时弹蓝框卡提示，只提示不装备；绿卡已弹时不重复 | `/sot`、`/sot on/off`、`/sot threshold 3`、`/sot test` | SharpiesGearJudge |
+| `AddonDebugBoard` | 1.0.0 | 小地图按钮打开调试台：Lua 报错、自建模块输出、加载状态、环境信息，一键生成可复制报告 | `/adb`、`/adb report`、`/adb clear`、`/adb log 文字` | — |
 | `MyCNLocale` | 1.0.0 | 汉化框架总控：运行时翻译 UI 文本 | — | — |
 | `MyCNLocale_BuyEmAll` | 1.0.0 | 汉化「批量购买助手」窗口与二次确认弹窗 | — | MyCNLocale |
 | `MyCNLocale_Details` | 1.0.0 | 补全 Details! 中文语言包缺失的 18 条词条 | — | MyCNLocale |
@@ -130,14 +133,14 @@ cd /Users/lizhihui/Workspace/WOW
 - 以**客户端里的文件**为准：`sync.sh` 把 `AddOns` 里的最新版本覆盖回仓库，自动处理两个嵌套真身的路径
 - 无变化会跳过提交；不想推送加 `--no-push`，自定义提交信息加 `-m "..."`
 - 反过来在仓库里改完，用 `./install.sh` 部署回客户端
-- 两边拉完跑 `./verify-sync.sh` 校验：16 个模块逐个 `diff`，返回非 0 表示仍有差异，必须拉平才算完成
+- 两边拉完跑 `./verify-sync.sh` 校验：17 个模块逐个 `diff`，返回非 0 表示仍有差异，必须拉平才算完成
 
 ## 卸载
 
 ```bash
 cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
 rm -rf AHProfitExport EA2GIBridge GI_BaganatorCompat MyCNLocale MyCNLocale_* \
-       EA_ShiftTotal SharpieSpecArrows SharpieOffspecToast \
+       EA_ShiftTotal SharpieSpecArrows SharpieOffspecToast AddonDebugBoard \
        EasyAuction/EA_ShiftTotal \
        SharpiesGearJudge/SharpieSpecArrows SharpiesGearJudge/SharpieOffspecToast
 ```

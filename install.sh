@@ -24,6 +24,7 @@ SIMPLE_ADDONS=(
   MyCNLocale_MBB
   MyCNLocale_SGJ
   MyCNLocale_SilverDragon
+  AddonDebugBoard
 )
 
 # 子插件：真身放父插件目录下，AddOns 一级建软链（客户端只扫一级）

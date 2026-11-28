@@ -1,0 +1,706 @@
+local ADDON = ...
+
+-- =============================================================
+-- 自建插件调试台
+-- 小地图按钮 → 面板：Lua 错误 / 模块输出 / 模块状态 / 环境 / 报告
+-- 只读采集，不改动任何第三方文件
+-- =============================================================
+
+local MAX_ERRORS, MAX_OUTPUT = 60, 120
+local MAX_ERR_LEN, MAX_OUT_LEN = 900, 320
+
+local DB
+local panel, editBox, statusText, tabButtons
+local currentTab = 1
+local pendingRefresh
+
+local UpdateBadge, Refresh, UpdateTabs, scheduleRefresh
+
+-- -------------------------------------------------------------
+-- 小工具
+-- -------------------------------------------------------------
+local function Trunc(s, n)
+    s = tostring(s or "")
+    s = s:gsub("\r", "")
+    if #s > n then s = s:sub(1, n) .. " …(已截断)" end
+    return s
+end
+
+local function Now()
+    local ok, v = pcall(date, "%H:%M:%S")
+    return ok and v or "?"
+end
+
+local function InitDB()
+    if type(AddonDebugBoardDB) ~= "table" then AddonDebugBoardDB = {} end
+    DB = AddonDebugBoardDB
+    if type(DB.errors) ~= "table" then DB.errors = {} end
+    if type(DB.output) ~= "table" then DB.output = {} end
+    if DB.paused == nil then DB.paused = false end
+    if DB.captureAllChat == nil then DB.captureAllChat = false end
+    if DB.newErrors == nil then DB.newErrors = 0 end
+    if DB.minimapAngle == nil then DB.minimapAngle = 200 end
+end
+
+-- -------------------------------------------------------------
+-- 日志缓冲
+-- -------------------------------------------------------------
+local function Push(key, cap, text, maxLen)
+    if not DB or DB.paused then return end
+    local list = DB[key]
+    if type(list) ~= "table" then list = {}; DB[key] = list end
+    list[#list + 1] = { t = Now(), text = Trunc(text, maxLen) }
+    while #list > cap do table.remove(list, 1) end
+    if key == "errors" then
+        DB.newErrors = (DB.newErrors or 0) + 1
+        if UpdateBadge then UpdateBadge() end
+    end
+    if scheduleRefresh then scheduleRefresh() end
+end
+
+-- -------------------------------------------------------------
+-- 采集：Lua 报错 + 自建模块的聊天输出
+-- -------------------------------------------------------------
+local CAPTURE_TAGS = {
+    "副天赋提示", "Sharpie", "MyCN", "EA_ShiftTotal", "EA2GIBridge",
+    "AHProfit", "GI_Baganator", "SGJ", "DebugBoard", "[adb",
+}
+
+local function ShouldCapture(msg)
+    if DB and DB.captureAllChat then return true end
+    for i = 1, #CAPTURE_TAGS do
+        if msg:find(CAPTURE_TAGS[i], 1, true) then return true end
+    end
+    if msg:find("AddOns/", 1, true) or msg:find("attempt to", 1, true)
+       or msg:find("stack traceback", 1, true) then
+        return true
+    end
+    return false
+end
+
+local hooksInstalled = false
+local function InstallHooks()
+    if hooksInstalled then return end
+    hooksInstalled = true
+
+    -- 1) 全局错误处理：所有 addon 的运行时报错都会经过这里
+    local ok, old = pcall(geterrorhandler)
+    if ok and type(old) == "function" then
+        pcall(seterrorhandler, function(err)
+            pcall(Push, "errors", MAX_ERRORS, tostring(err), MAX_ERR_LEN)
+            return old(err)
+        end)
+    end
+
+    -- 2) 聊天框：捕获自建模块的 print / 报错文本
+    local frame = _G.DEFAULT_CHAT_FRAME
+    if frame and type(frame.AddMessage) == "function" then
+        local orig = frame.AddMessage
+        frame.AddMessage = function(self, msg, ...)
+            if DB and msg then
+                pcall(function()
+                    if type(msg) == "string" and ShouldCapture(msg) then
+                        Push("output", MAX_OUTPUT, msg, MAX_OUT_LEN)
+                    end
+                end)
+            end
+            return orig(self, msg, ...)
+        end
+    end
+end
+
+-- -------------------------------------------------------------
+-- 插件查询（新旧 API 都兼容）
+-- -------------------------------------------------------------
+local function AddonLoaded(name)
+    local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or _G.IsAddOnLoaded
+    if not fn then return false end
+    local ok, v = pcall(fn, name)
+    return ok and v == true
+end
+
+local function AddonExists(name)
+    local fn = C_AddOns and C_AddOns.DoesAddOnExist
+    if fn then
+        local ok, v = pcall(fn, name)
+        if ok then return v == true end
+    end
+    local info = (C_AddOns and C_AddOns.GetAddOnInfo) or _G.GetAddOnInfo
+    if info then
+        local ok, v = pcall(info, name)
+        if ok and v ~= nil then return true end
+    end
+    return false
+end
+
+local function AddonVersion(name)
+    local fn = (C_AddOns and C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    if not fn then return nil end
+    local ok, v = pcall(fn, name, "Version")
+    if ok and v and v ~= "" then return tostring(v) end
+    return nil
+end
+
+-- -------------------------------------------------------------
+-- 模块清单
+-- -------------------------------------------------------------
+local MODULES = {
+    "AHProfitExport", "EA2GIBridge", "GI_BaganatorCompat", "EA_ShiftTotal",
+    "SharpieSpecArrows", "SharpieOffspecToast",
+    "MyCNLocale", "MyCNLocale_BuyEmAll", "MyCNLocale_Details",
+    "MyCNLocale_DetailsPlugins", "MyCNLocale_EasyMarks", "MyCNLocale_GSE",
+    "MyCNLocale_ItemRack", "MyCNLocale_MBB", "MyCNLocale_SGJ",
+    "MyCNLocale_SilverDragon", "AddonDebugBoard",
+}
+
+local DEPS = {
+    ["AHProfitExport"]      = { "EasyAuction" },
+    ["EA2GIBridge"]         = { "EasyAuction", "GearInsight_Forever" },
+    ["GI_BaganatorCompat"]  = { "GearInsight_Forever", "Baganator" },
+    ["EA_ShiftTotal"]       = { "EasyAuction" },
+    ["SharpieSpecArrows"]   = { "SharpiesGearJudge" },
+    ["SharpieOffspecToast"] = { "SharpiesGearJudge" },
+}
+
+local THIRD_PARTY = {
+    "EasyAuction", "GearInsight_Forever", "Baganator", "SharpiesGearJudge",
+    "Details", "GSE", "ItemRackForever", "MinimapButtonButton", "SilverDragon",
+    "EasyMarksForever", "BuyEmAllForeverFix",
+}
+
+local function DepText(name)
+    local deps = DEPS[name]
+    if not deps then return "" end
+    local parts = {}
+    for i = 1, #deps do
+        local d = deps[i]
+        parts[#parts + 1] = d .. (AddonLoaded(d) and "✓" or "✗")
+    end
+    return "   依赖 " .. table.concat(parts, "、")
+end
+
+local function ModuleLines()
+    local L = {}
+    for i = 1, #MODULES do
+        local name = MODULES[i]
+        local loaded = AddonLoaded(name)
+        local exists = loaded or AddonExists(name)
+        local mark = loaded and "✓" or (exists and "·" or "✗")
+        local state = loaded and "" or (exists and "（未加载）" or "（缺失）")
+        local ver = AddonVersion(name)
+        L[#L + 1] = string.format("%s %s %s%s%s", mark, name, ver or "-", state, DepText(name))
+    end
+    L[#L + 1] = ""
+    L[#L + 1] = "第三方基座："
+    for i = 1, #THIRD_PARTY do
+        local name = THIRD_PARTY[i]
+        local loaded = AddonLoaded(name)
+        local exists = loaded or AddonExists(name)
+        local mark = loaded and "✓" or (exists and "·" or "✗")
+        L[#L + 1] = string.format("  %s %s %s", mark, name, AddonVersion(name) or "-")
+    end
+    return L
+end
+
+local function EnvLines()
+    local L = {}
+    local ok, version, build, _, toc = pcall(GetBuildInfo)
+    L[#L + 1] = string.format("客户端：%s（build %s，接口 %s）",
+        tostring(ok and version or "?"), tostring(build or "?"), tostring(toc or "?"))
+
+    local name = UnitName("player") or "?"
+    local classLoc, classTok = UnitClass("player")
+    local level = UnitLevel("player")
+    local realm = (GetRealmName and GetRealmName()) or ""
+    if realm == "" then realm = "forever（本服 RealmName 返回空）" end
+    L[#L + 1] = string.format("角色：%s · %s（%s）· %s 级 · %s · %s",
+        name, tostring(classLoc or "?"), tostring(classTok or "?"), tostring(level or "?"),
+        tostring((UnitFactionGroup and UnitFactionGroup("player")) or "?"), realm)
+
+    local groupText = "?"
+    if MSC and MSC.GetNumSpecGroups then
+        local okG, groups = pcall(MSC.GetNumSpecGroups)
+        local active = (MSC.GetActiveSpecGroup and MSC.GetActiveSpecGroup()) or 1
+        if okG then groupText = string.format("%s 组（当前第 %s 组）", tostring(groups), tostring(active)) end
+    elseif GetNumTalentGroups then
+        local okG, groups = pcall(GetNumTalentGroups)
+        if okG then groupText = string.format("%s 组", tostring(groups)) end
+    end
+    L[#L + 1] = "天赋组：" .. groupText
+
+    if GetSpecialization and GetSpecializationInfo then
+        local okS, spec = pcall(GetSpecialization)
+        if okS and spec then
+            local okI, _, specName = pcall(GetSpecializationInfo, spec)
+            L[#L + 1] = string.format("当前专精：%s（index %s）", tostring(okI and specName or "?"), tostring(spec))
+        end
+    end
+
+    local scale = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    L[#L + 1] = string.format("界面缩放：%.2f · 分辨率：%s x %s",
+        scale, tostring((UIParent and UIParent.GetWidth and math.floor(UIParent:GetWidth())) or "?"),
+        tostring((UIParent and UIParent.GetHeight and math.floor(UIParent:GetHeight())) or "?"))
+
+    local total, loaded = 0, 0
+    local numFn = C_AddOns and C_AddOns.GetNumAddOns
+    local infoFn = C_AddOns and C_AddOns.GetAddOnInfo
+    if numFn and infoFn then
+        local okN, n = pcall(numFn)
+        if okN and n then
+            total = n
+            for i = 1, n do
+                local okI, addonName = pcall(infoFn, i)
+                if okI and addonName and AddonLoaded(addonName) then loaded = loaded + 1 end
+            end
+        end
+    end
+    L[#L + 1] = string.format("插件：已加载 %d / 共 %d", loaded, total)
+
+    if getgcinfo then
+        local okM, kb = pcall(getgcinfo)
+        if okM and kb then
+            L[#L + 1] = string.format("Lua 内存：%.1f MB", kb / 1024)
+        end
+    end
+
+    L[#L + 1] = "统计时间：" .. (date and date("%Y-%m-%d %H:%M:%S") or "?")
+    L[#L + 1] = string.format("记录开关：%s · 全量聊天采集：%s",
+        DB and DB.paused and "已暂停" or "记录中", DB and DB.captureAllChat and "开" or "关")
+    return L
+end
+
+-- -------------------------------------------------------------
+-- 各页文本
+-- -------------------------------------------------------------
+local function RenderErrors()
+    local L = {}
+    local n = DB and DB.errors and #DB.errors or 0
+    L[#L + 1] = string.format("错误 %d 条（最多保留 %d，最新在最上）", n, MAX_ERRORS)
+    L[#L + 1] = string.rep("-", 56)
+    if n == 0 then
+        L[#L + 1] = "暂无错误记录。"
+        L[#L + 1] = ""
+        L[#L + 1] = "提示：运行时报错会自动记到这里（不需要额外设置）；"
+        L[#L + 1] = "想把原版报错弹窗也一起打开，用 /console scriptErrors 1。"
+    else
+        for i = n, 1, -1 do
+            local e = DB.errors[i]
+            L[#L + 1] = string.format("[%s] %s", tostring(e.t or "?"), tostring(e.text or ""))
+            L[#L + 1] = ""
+        end
+    end
+    return table.concat(L, "\n")
+end
+
+local function RenderOutputs()
+    local L = {}
+    local n = DB and DB.output and #DB.output or 0
+    L[#L + 1] = string.format("输出 %d 条（最多保留 %d，最新在最上）", n, MAX_OUTPUT)
+    L[#L + 1] = string.rep("-", 56)
+    if n == 0 then
+        L[#L + 1] = "暂无记录。"
+        L[#L + 1] = ""
+        L[#L + 1] = "只采集带自建模块标记的内容（[副天赋提示]、[Sharpie…、[MyCN…、[EA…、"
+        L[#L + 1] = "[AH…、[GI…、[SGJ…）以及含 AddOns/ 堆栈的行。"
+        L[#L + 1] = "想连普通聊天一起收，用 /adb chat on。"
+    else
+        for i = n, 1, -1 do
+            local e = DB.output[i]
+            L[#L + 1] = string.format("[%s] %s", tostring(e.t or "?"), tostring(e.text or ""))
+        end
+    end
+    return table.concat(L, "\n")
+end
+
+local function RenderModules()
+    local L = {}
+    L[#L + 1] = "✓ 已加载   · 存在但未加载   ✗ 缺失（或当前客户端没有该目录）"
+    L[#L + 1] = string.rep("-", 56)
+    local lines = ModuleLines()
+    for i = 1, #lines do L[#L + 1] = lines[i] end
+    return table.concat(L, "\n")
+end
+
+local function RenderEnv()
+    local lines = EnvLines()
+    return table.concat(lines, "\n")
+end
+
+local function RenderReport()
+    local L = {}
+    L[#L + 1] = "=== WoW Forever 自建插件调试报告 ==="
+    L[#L + 1] = ""
+    L[#L + 1] = "【环境】"
+    local env = EnvLines()
+    for i = 1, #env do L[#L + 1] = env[i] end
+    L[#L + 1] = ""
+    L[#L + 1] = "【模块】"
+    local mods = ModuleLines()
+    for i = 1, #mods do L[#L + 1] = mods[i] end
+    L[#L + 1] = ""
+    L[#L + 1] = string.format("【错误】%d 条", DB and DB.errors and #DB.errors or 0)
+    if DB and DB.errors then
+        local n = #DB.errors
+        if n == 0 then L[#L + 1] = "（无）" end
+        for i = n, 1, -1 do
+            L[#L + 1] = string.format("[%s] %s", tostring(DB.errors[i].t or "?"), tostring(DB.errors[i].text or ""))
+        end
+    end
+    L[#L + 1] = ""
+    L[#L + 1] = string.format("【输出】%d 条", DB and DB.output and #DB.output or 0)
+    if DB and DB.output then
+        local n = #DB.output
+        if n == 0 then L[#L + 1] = "（无）" end
+        for i = n, 1, -1 do
+            L[#L + 1] = string.format("[%s] %s", tostring(DB.output[i].t or "?"), tostring(DB.output[i].text or ""))
+        end
+    end
+    L[#L + 1] = ""
+    L[#L + 1] = "=== 报告结束，整段复制发给开发即可 ==="
+    return table.concat(L, "\n")
+end
+
+local RENDERERS = { RenderErrors, RenderOutputs, RenderModules, RenderEnv, RenderReport }
+local TAB_NAMES = { "错误", "输出", "模块", "环境", "报告" }
+
+-- -------------------------------------------------------------
+-- 面板
+-- -------------------------------------------------------------
+local function MakeButton(parent, label, width, onClick)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    b:SetText(label)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+function Refresh()
+    if not panel or not editBox then return end
+    if not DB then InitDB() end
+    local fn = RENDERERS[currentTab]
+    editBox:SetText(fn and fn() or "")
+    if editBox.SetCursorPosition then pcall(editBox.SetCursorPosition, editBox, 0) end
+    if not statusText then return end
+    local extra = ""
+    if DB.paused then extra = " · 记录已暂停" end
+    if DB.captureAllChat then extra = extra .. " · 全量聊天开" end
+    statusText:SetText(string.format("错误 %d · 输出 %d%s", #DB.errors, #DB.output, extra))
+    if UpdateTabs then UpdateTabs() end
+end
+
+scheduleRefresh = function()
+    if pendingRefresh then return end
+    pendingRefresh = true
+    C_Timer.After(0.25, function()
+        pendingRefresh = false
+        if panel and panel:IsShown() then Refresh() end
+    end)
+end
+
+local function SelectTab(i)
+    currentTab = i
+    Refresh()
+end
+
+function UpdateTabs()
+    if not tabButtons then return end
+    for i = 1, #tabButtons do
+        local b = tabButtons[i]
+        if i == currentTab then
+            b.text:SetTextColor(1, 0.85, 0.25)
+            b.bg:SetColorTexture(0.18, 0.30, 0.45, 0.9)
+        else
+            b.text:SetTextColor(0.62, 0.66, 0.72)
+            b.bg:SetColorTexture(0.10, 0.12, 0.16, 0.8)
+        end
+    end
+end
+
+local function CreatePanel()
+    if panel then return end
+
+    panel = CreateFrame("Frame", "AddonDebugBoardFrame", UIParent, "BackdropTemplate")
+    panel:SetSize(620, 500)
+    panel:SetPoint("CENTER")
+    panel:SetFrameStrata("DIALOG")
+    panel:SetMovable(true)
+    panel:EnableMouse(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", panel.StartMoving)
+    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    panel:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+    })
+    panel:SetBackdropColor(0.04, 0.05, 0.07, 0.96)
+    panel:SetBackdropBorderColor(0.25, 0.60, 0.90, 0.9)
+
+    panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    panel.title:SetPoint("TOPLEFT", 14, -10)
+    panel.title:SetText("自建插件调试台")
+
+    panel.sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 1, -2)
+    panel.sub:SetText("小地图按钮左键打开 · 面板可拖动 · ESC 关闭 · /adb")
+
+    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -3, -3)
+
+    tabButtons = {}
+    for i = 1, #TAB_NAMES do
+        local b = CreateFrame("Button", nil, panel)
+        b:SetSize(112, 24)
+        b:SetPoint("TOPLEFT", 14 + (i - 1) * 118, -34)
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        b.bg:SetColorTexture(0.10, 0.12, 0.16, 0.8)
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        b.text:SetPoint("CENTER", 0, 0)
+        b.text:SetText(TAB_NAMES[i])
+        b:SetScript("OnClick", function() SelectTab(i) end)
+        tabButtons[i] = b
+    end
+
+    local bg = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    bg:SetPoint("TOPLEFT", 14, -62)
+    bg:SetPoint("BOTTOMRIGHT", -14, 54)
+    bg:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+    })
+    bg:SetBackdropColor(0.015, 0.018, 0.025, 0.92)
+    bg:SetBackdropBorderColor(0.18, 0.24, 0.32, 0.9)
+
+    editBox = CreateFrame("EditBox", "AddonDebugBoardEditBox", bg)
+    editBox:SetPoint("TOPLEFT", 8, -8)
+    editBox:SetPoint("BOTTOMRIGHT", -8, 8)
+    editBox:SetMultiLine(true)
+    editBox:SetFontObject(ChatFontNormal)
+    editBox:SetAutoFocus(false)
+    editBox:SetMaxLetters(0)
+    editBox:SetTextInsets(2, 2, 2, 2)
+    editBox:SetScript("OnChar", function() end)          -- 只读
+    editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    editBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    editBox:SetScript("OnMouseDown", function(self) self:SetFocus() end)
+
+    local y = -466
+    local bx = 14
+    local function addBtn(label, w, fn)
+        local b = MakeButton(panel, label, w, fn)
+        b:SetPoint("TOPLEFT", panel, "TOPLEFT", bx, y)
+        bx = bx + w + 6
+        return b
+    end
+
+    addBtn("刷新", 62, Refresh)
+    addBtn("复制", 62, function()
+        editBox:SetFocus()
+        if editBox.HighlightText then editBox:HighlightText() end
+        statusText:SetText("已全选：按 Cmd+C（Windows 为 Ctrl+C）复制")
+    end)
+    addBtn("生成报告", 84, function() SelectTab(#TAB_NAMES) end)
+    addBtn("清空本页", 84, function()
+        if currentTab == 1 then
+            DB.errors = {}
+            DB.newErrors = 0
+            if UpdateBadge then UpdateBadge() end
+        elseif currentTab == 2 then
+            DB.output = {}
+        end
+        Refresh()
+    end)
+    addBtn("暂停/继续", 84, function()
+        DB.paused = not DB.paused
+        Refresh()
+    end)
+    addBtn("全量聊天", 84, function()
+        DB.captureAllChat = not DB.captureAllChat
+        Refresh()
+    end)
+
+    statusText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    statusText:SetPoint("BOTTOMRIGHT", -14, 18)
+    statusText:SetJustifyH("RIGHT")
+
+    if UISpecialFrames and table.insert then
+        table.insert(UISpecialFrames, "AddonDebugBoardFrame")
+    end
+
+    Refresh()
+end
+
+local function TogglePanel()
+    if not DB then InitDB() end
+    CreatePanel()
+    if panel:IsShown() then
+        panel:Hide()
+    else
+        panel:Show()
+        DB.newErrors = 0
+        if UpdateBadge then UpdateBadge() end
+        Refresh()
+    end
+end
+
+-- -------------------------------------------------------------
+-- 小地图按钮
+-- -------------------------------------------------------------
+local minimapBtn
+
+function UpdateBadge()
+    if not minimapBtn or not minimapBtn.badge then return end
+    if DB and (DB.newErrors or 0) > 0 then
+        minimapBtn.badge:Show()
+    else
+        minimapBtn.badge:Hide()
+    end
+end
+
+local function Atan2(y, x)
+    if math.atan2 then return math.atan2(y, x) end
+    if x > 0 then return math.atan(y / x) end
+    if x < 0 then return math.atan(y / x) + (y >= 0 and math.pi or -math.pi) end
+    if y > 0 then return math.pi / 2 end
+    if y < 0 then return -math.pi / 2 end
+    return 0
+end
+
+local function PlaceMinimapButton()
+    if not minimapBtn then return end
+    local angle = math.rad(DB.minimapAngle or 200)
+    local mw = (Minimap.GetWidth and Minimap:GetWidth()) or 140
+    local radius = mw * 0.55
+    minimapBtn:ClearAllPoints()
+    minimapBtn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+end
+
+local function CreateMinimapButton()
+    if minimapBtn or not _G.Minimap then return end
+    local b = CreateFrame("Button", "AddonDebugBoardMinimapButton", Minimap)
+    b:SetSize(32, 32)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(8)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetMovable(true)
+    b:RegisterForDrag("LeftButton")
+    b:SetClampedToScreen(true)
+
+    local border = b:CreateTexture(nil, "BACKGROUND")
+    border:SetSize(54, 54)
+    border:SetPoint("CENTER", 0, 0)
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER", 0, 1)
+    icon:SetTexture("Interface\\Icons\\INV_Misc_Note_02")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+
+    b.badge = b:CreateTexture(nil, "OVERLAY")
+    b.badge:SetSize(8, 8)
+    b.badge:SetPoint("TOPRIGHT", 4, -2)
+    b.badge:SetColorTexture(1, 0.25, 0.2, 1)
+    b.badge:Hide()
+
+    b:SetScript("OnClick", function() TogglePanel() end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("自建插件调试台")
+        GameTooltip:AddLine("左键打开面板 · 按住左键拖动可移动", 1, 1, 1)
+        if DB and (DB.newErrors or 0) > 0 then
+            GameTooltip:AddLine(string.format("有 %d 条新错误待看", DB.newErrors), 1, 0.4, 0.4)
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    b:SetScript("OnDragStart", function(self)
+        self:SetScript("OnUpdate", function(self)
+            local mx, my = Minimap:GetCenter()
+            local scale = Minimap:GetEffectiveScale()
+            local cx, cy = GetCursorPosition()
+            cx, cy = cx / scale, cy / scale
+            local angle = math.deg(Atan2(cy - my, cx - mx))
+            DB.minimapAngle = angle
+            PlaceMinimapButton()
+        end)
+    end)
+    b:SetScript("OnDragStop", function(self)
+        self:SetScript("OnUpdate", nil)
+        PlaceMinimapButton()
+    end)
+
+    minimapBtn = b
+    PlaceMinimapButton()
+    UpdateBadge()
+end
+
+-- -------------------------------------------------------------
+-- 命令
+-- -------------------------------------------------------------
+SLASH_ADDONDEBUGBOARD1 = "/adb"
+SLASH_ADDONDEBUGBOARD2 = "/dbgboard"
+SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
+    if not DB then InitDB() end
+    msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local cmd, rest = msg:match("^(%S*)%s*(.-)$")
+    cmd = (cmd or ""):lower()
+
+    if cmd == "" then
+        TogglePanel()
+    elseif cmd == "open" then
+        CreatePanel()
+        panel:Show()
+        Refresh()
+    elseif cmd == "clear" then
+        DB.errors, DB.output, DB.newErrors = {}, {}, 0
+        if UpdateBadge then UpdateBadge() end
+        if panel and panel:IsShown() then Refresh() end
+        print("|cff33ff99[DebugBoard]|r 日志已清空")
+    elseif cmd == "chat" then
+        local v = (rest or ""):lower()
+        if v == "on" then DB.captureAllChat = true
+        elseif v == "off" then DB.captureAllChat = false
+        else DB.captureAllChat = not DB.captureAllChat end
+        print("|cff33ff99[DebugBoard]|r 全量聊天采集：" .. (DB.captureAllChat and "开" or "关"))
+        if panel and panel:IsShown() then Refresh() end
+    elseif cmd == "log" then
+        if rest and rest ~= "" then
+            Push("output", MAX_OUTPUT, "[手动] " .. rest, MAX_OUT_LEN)
+            print("|cff33ff99[DebugBoard]|r 已记录")
+        else
+            print("用法：/adb log 要记录的文字")
+        end
+    elseif cmd == "report" then
+        CreatePanel()
+        panel:Show()
+        SelectTab(#TAB_NAMES)
+        editBox:SetFocus()
+        if editBox.HighlightText then editBox:HighlightText() end
+        print("|cff33ff99[DebugBoard]|r 报告已生成并全选，Cmd+C 复制")
+    else
+        print("|cff33ff99[DebugBoard]|r /adb 打开 · /adb clear 清空 · /adb chat on|off 全量聊天 · /adb log 文字 · /adb report 生成报告")
+    end
+end
+
+-- -------------------------------------------------------------
+-- 启动
+-- -------------------------------------------------------------
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("ADDON_LOADED")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(_, event, arg)
+    if event == "ADDON_LOADED" and arg == ADDON then
+        InitDB()
+        InstallHooks()
+    elseif event == "PLAYER_LOGIN" then
+        if not DB then InitDB() end
+        CreateMinimapButton()
+        if panel and panel:IsShown() then Refresh() end
+    end
+end)

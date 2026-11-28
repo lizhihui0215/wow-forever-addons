@@ -6,8 +6,9 @@
 
 ### 新增
 
+- **AddonDebugBoard 1.0.0** —— 小地图便签图标按钮打开的自建插件调试台，5 个分页：错误（`seterrorhandler` 全局捕获，非插件自身报错也能收）、输出（包装 `DEFAULT_CHAT_FRAME.AddMessage`，按自建模块标记白名单采集，可切全量聊天）、模块（17 个模块加载状态/版本/第三方依赖就绪）、环境（版本、角色、天赋组、专精、缩放、插件数、Lua 内存）、报告（合成纯文本一键全选复制）。环形缓冲 60/120 条，单条截断 900/320 字符，刷新 0.25 秒节流，新错误在小地图按钮上显示红点。命令 `/adb`、`/adb report`、`/adb clear`、`/adb chat on|off`、`/adb log 文字`。零第三方改动。
 - **SharpieOffspecToast 1.0.0** —— 把此前被回滚的「副天赋升级件」蓝框提示做成独立子插件：拾取/收到/制造的可装备物品，若对**另一套天赋**（双天赋）也是提升（默认 ≥3%），弹一张蓝框卡（`SetBackdropBorderColor(0.25,0.62,1,0.9)`），百分比后跟天赋名；卡片只提示，左键/右键都只关闭，绝不自动装备。评分全部走主插件现有接口（`HasDualSpec`/`WithSpecGroup`/`GetWeightsForGroup`/`GetComparisonSlot`/`EvaluateUpgrade`），副天赋基线用 `MSC.GetBestOwnedGear`（不是身上穿的），与主插件 tooltip 的「副天赋」行口径一致。当前天赋也是提升时让位给原版绿卡；`SGJ_Settings.ShowLootToast = false` 时自动接管避免盲区。命令 `/sot`（`on/off`、`threshold N`、`test`、`debug`）。零改动第三方文件，树状部署为 `SharpiesGearJudge/SharpieOffspecToast` + 一级软链。
-- **AGENTS.md / verify-sync.sh** —— 仓库协作约定文件（硬规则、树状结构、双向同步流程）与一致性校验脚本：对 16 个模块逐个 `diff -r`，过滤 `.DS_Store`，有差异返回 1 并列出明细。
+- **AGENTS.md / verify-sync.sh** —— 仓库协作约定文件（硬规则、树状结构、双向同步流程）与一致性校验脚本：对 17 个模块逐个 `diff -r`，过滤 `.DS_Store`，有差异返回 1 并列出明细。
 - **install.sh / sync.sh** —— 一键部署与反向同步脚本。`install.sh` 备份同名目录后把仓库部署到 `AddOns`，自动处理 `EA_ShiftTotal`、`SharpieSpecArrows` 的树状软链，支持 `--dry-run`、`--game`、`--uninstall`、`--no-backup`；`sync.sh` 把客户端最新文件覆盖回仓库并自动 commit + push，支持 `--check`、`--no-push`、`-m`。
 - **GI_BaganatorCompat 1.0.0** —— 独立兼容层，把 GearInsight 的「清背包 / 卖垃圾」按钮挂到任意皮肤的 Baganator 背包窗口。按帧名通配匹配 `Baganator_(Single|Category)ViewBackpackViewFrame*`，复用 `BagButtons.Attach`，事件触发 + 3 秒兜底补扫，命令 `/gibc`。未改动 GearInsight 与 Baganator 原文件。
 - **MyCNLocale_DetailsPlugins、MyCNLocale_SGJ、MyCNLocale_SilverDragon** —— 汉化子模块补齐：Details 扩展模块、Sharpie 的 525 条中文词条、SilverDragon 全菜单。

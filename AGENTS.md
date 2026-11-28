@@ -41,6 +41,7 @@ cd /Users/lizhihui/Workspace/WOW
 ## 文档
 
 - `README.md` —— 安装、清单、命令、FAQ
+- `AddonDebugBoard` —— 出问题先 `/adb report` 出报告；该模块只读采集，任何改动都不得 hook 第三方函数
 - `README.en.md` —— 英文版
 - `CHANGELOG.md` —— 按日期的改动记录
 

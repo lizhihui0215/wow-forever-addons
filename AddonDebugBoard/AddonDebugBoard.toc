@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: |cff33ff99自建插件调试台|r
+## Title-zhCN: |cff33ff99自建插件调试台|r
+## Notes: Minimap button opens a debug board: Lua errors, addon chat output, module load status, environment info and a copy-ready report. Read-only; touches no third-party file.
+## Notes-zhCN: 小地图按钮点开调试台，分页查看 Lua 报错、自建模块输出、模块加载状态与环境信息，并可一键生成可复制的报告。只读采集，不改动任何第三方文件。
+## Author: 自建
+## Version: 1.0.0
+## X-Category: Utility
+## OptionalDeps: MyCNLocale, EA2GIBridge, GI_BaganatorCompat, AHProfitExport, EA_ShiftTotal, SharpieSpecArrows, SharpieOffspecToast
+## SavedVariables: AddonDebugBoardDB
+AddonDebugBoard.lua
