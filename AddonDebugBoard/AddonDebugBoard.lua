@@ -72,6 +72,10 @@ local function InitDB()
     if DB.minimapAngle == nil then DB.minimapAngle = 200 end
 end
 
+-- 立刻初始化：SavedVariables 在 lua 执行前就已就绪，不依赖 ADDON_LOADED 的事件名匹配
+-- （有的客户端把 ... 传成路径/空值，靠 arg == ADDON 判断会整段跳过，导致 DB 为 nil、面板和按钮都不出现）
+InitDB()
+
 -- -------------------------------------------------------------
 -- 日志缓冲
 -- -------------------------------------------------------------
@@ -743,7 +747,8 @@ end
 -- 收进自己的图标盒子里；位置按 Minimap 的屏幕坐标自己算。
 local function PlaceMinimapButton()
     if not minimapBtn or not _G.Minimap then return end
-    local angle = math.rad(DB.minimapAngle or 200)
+    if not DB then InitDB() end
+    local angle = math.rad((DB and DB.minimapAngle) or 200)
     local mw = (Minimap.GetWidth and Minimap:GetWidth()) or 140
     local radius = mw * 0.55
     local mx, my = Minimap:GetCenter()
@@ -805,7 +810,7 @@ local function CreateMinimapButton()
             local cx, cy = GetCursorPosition()
             cx, cy = cx / scale, cy / scale
             local angle = math.deg(Atan2(cy - my, cx - mx))
-            DB.minimapAngle = angle
+            if DB then DB.minimapAngle = angle end
             PlaceMinimapButton()
         end)
     end)
@@ -826,6 +831,14 @@ local function CreateMinimapButton()
     minimapBtn = b
     PlaceMinimapButton()
     UpdateBadge()
+    -- 记一条创建记录：/adb report 里能直接看到按钮有没有建起来、位置对不对
+    local left, bottom = b:GetLeft(), b:GetBottom()
+    Push("output", MAX_OUTPUT, string.format(
+        "[按钮] 已创建 角度 %s° 位置 (%s, %s) 图标 %s",
+        tostring(math.floor(DB and DB.minimapAngle or 200)),
+        left and tostring(math.floor(left)) or "nil",
+        bottom and tostring(math.floor(bottom)) or "nil",
+        (icon.GetTexture and tostring(icon:GetTexture() or "nil")) or "?"), MAX_OUT_LEN)
 end
 
 -- -------------------------------------------------------------
@@ -853,6 +866,19 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
 
     if cmd == "" then
         TogglePanel()
+    elseif cmd == "btn" then
+        -- 强制重建小地图按钮：位置飘了、被别的 UI 挡住、或怀疑根本没创建时用
+        if minimapBtn then minimapBtn:Hide(); minimapBtn = nil end
+        CreateMinimapButton()
+        if minimapBtn then
+            print(string.format("|cff33ff99[DebugBoard]|r 按钮已重建：角度 %s°，左下角 (%s, %s)，小地图%s",
+                tostring(math.floor(DB.minimapAngle or 200)),
+                tostring(math.floor(minimapBtn:GetLeft() or -1)),
+                tostring(math.floor(minimapBtn:GetBottom() or -1)),
+                (Minimap and Minimap:IsShown()) and "显示中" or "隐藏"))
+        else
+            print("|cff33ff99[DebugBoard]|r 重建失败：找不到 Minimap，按钮无法定位")
+        end
     elseif cmd == "open" then
         CreatePanel()
         panel:Show()
@@ -913,19 +939,24 @@ ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("ADDON_LOAD_FAILED")
 ev:SetScript("OnEvent", function(_, event, arg, arg2)
-    if event == "ADDON_LOADED" and arg == ADDON then
-        InitDB()
-        InstallHooks()
+    if not DB then InitDB() end
+    if event == "ADDON_LOADED" then
+        -- 不再强依赖 arg == ADDON（不同客户端传参不同），本插件名一出现就装 hook；
+        -- 若名字对不上，PLAYER_LOGIN / PLAYER_ENTERING_WORLD 还有两道兜底。
+        if arg == ADDON then InstallHooks() end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        if not DB then InitDB() end
+        InstallHooks()
         local kind = arg and "登录" or (arg2 and "重载" or "切换区域")
         Push("output", MAX_OUTPUT, string.format("----- 会话开始（%s）-----", kind), MAX_OUT_LEN)
+        CreateMinimapButton()
+        if C_Timer and C_Timer.After then C_Timer.After(0.3, CreateMinimapButton) end
         if panel and panel:IsShown() then Refresh() end
     elseif event == "ADDON_LOAD_FAILED" then
         Push("errors", MAX_ERRORS, string.format("ADDON_LOAD_FAILED：%s —— %s", tostring(arg), tostring(arg2)), MAX_ERR_LEN)
     elseif event == "PLAYER_LOGIN" then
-        if not DB then InitDB() end
+        InstallHooks()
         CreateMinimapButton()
+        if C_Timer and C_Timer.After then C_Timer.After(0.3, CreateMinimapButton) end
         if panel and panel:IsShown() then Refresh() end
     end
 end)
