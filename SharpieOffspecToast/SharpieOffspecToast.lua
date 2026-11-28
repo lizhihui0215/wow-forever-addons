@@ -104,11 +104,14 @@ local function JudgeOtherSpec(link)
     local active = (MSC.GetActiveSpecGroup and MSC.GetActiveSpecGroup()) or 1
     local other = (active == 1) and 2 or 1
     local result
-    MSC.WithSpecGroup(other, function()
+    -- ran == true 表示另一套天赋的数据确实读到了（没判出提升 ≠ 没就绪）
+    local ran = MSC.WithSpecGroup(other, function()
         local weights, specName = MSC:GetWeightsForGroup(other)
         if not weights or not specName then return end
-        -- 副天赋当前"身上"穿的是主天赋的装备，必须拿该天赋自己最好的可用装备做基线
+        -- 副天赋当前"身上"穿的是主天赋的装备，必须拿该天赋自己最好的可用装备做基线。
+        -- 基线为空表（副天赋完全没有可用装备）时退回 live 装备，避免"全身空槽"式刷屏。
         local baseline = MSC.GetBestOwnedGear and MSC.GetBestOwnedGear(weights, specName, link) or nil
+        if type(baseline) == "table" and not next(baseline) then baseline = nil end
         local r = JudgeWith(link, weights, specName, baseline)
         if not r then return end
         if r.pct and r.pct < (DB.Threshold or 3) then return end
@@ -118,8 +121,9 @@ local function JudgeOtherSpec(link)
         r.group = MSC.SpecGroupName and MSC.SpecGroupName(other) or nil
         r.tag = pretty
         result = r
+        return true
     end)
-    return result
+    return result, (ran == true)
 end
 
 ----------------------------------------------------------------------
@@ -267,8 +271,8 @@ end
 ----------------------------------------------------------------------
 -- 拾取 → 判定 → 弹卡
 ----------------------------------------------------------------------
-local function TryJudge(link, tries)
-    C_Timer.After(0.3, function()
+local function TryJudge(link, tries, slow)
+    C_Timer.After(slow and 2.0 or 0.3, function()
         if not GetItemInfo(link) then
             if tries < 6 then TryJudge(link, tries + 1) end
             return
@@ -276,8 +280,12 @@ local function TryJudge(link, tries)
         local ok, err = pcall(function()
             if not Usable(link) then return end
             if ActiveIsUpgrade(link) then return end       -- 主插件会弹绿卡
-            local r = JudgeOtherSpec(link)
-            if not r then return end
+            local r, ran = JudgeOtherSpec(link)
+            if not r then
+                -- 只有"另一套天赋读不到"才补一次慢重试；判定为不是提升就到此为止
+                if not ran and tries == 0 then TryJudge(link, tries + 1, true) end
+                return
+            end
             Show({ link = link, slot = r.slot, gain = r.gain, pct = r.pct, tag = r.tag, group = r.group })
             if DB.Verbose then
                 print(string.format("|cff66ccff[副天赋提示]|r %s → %s%s", link, tostring(r.pct and string.format("%.1f%%", r.pct) or "空槽"), r.tag or ""))
