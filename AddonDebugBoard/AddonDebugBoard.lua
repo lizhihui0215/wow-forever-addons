@@ -7,7 +7,8 @@ local ADDON = ...
 -- =============================================================
 
 local MAX_ERRORS, MAX_OUTPUT = 60, 120
-local MAX_ERR_LEN, MAX_OUT_LEN = 900, 320
+local MAX_ERR_LEN, MAX_OUT_LEN = 2600, 320
+local TRACE_LEN = 1000
 
 local DB
 local panel, editBox, statusText, tabButtons
@@ -29,6 +30,32 @@ end
 local function Now()
     local ok, v = pcall(date, "%H:%M:%S")
     return ok and v or "?"
+end
+
+-- 调用堆栈：debugstack 优先（WoW 自带），debug.traceback 兜底
+local function Trace(start, count)
+    count = count or 20
+    if debugstack then
+        local ok, tb = pcall(debugstack, start or 2, count, 6)
+        if ok and type(tb) == "string" and tb ~= "" then return tb end
+    end
+    if debug and debug.traceback then
+        local ok, tb = pcall(debug.traceback, "", start or 2)
+        if ok and type(tb) == "string" and tb ~= "" then return tb end
+    end
+    return nil
+end
+
+-- 给一条文本补上调用堆栈（已有 stack traceback 就不重复加）
+local function WithTrace(text, start, maxLen)
+    text = tostring(text or "")
+    if text:find("stack traceback", 1, true) then return text end
+    local tb = Trace(start or 2)
+    if tb then
+        if maxLen then tb = tb:sub(1, maxLen) end
+        text = text .. "\n" .. tb
+    end
+    return text
 end
 
 local function InitDB()
@@ -134,7 +161,10 @@ local function InstallHooks()
     local ok, old = pcall(geterrorhandler)
     if ok and type(old) == "function" then
         pcall(seterrorhandler, function(err)
-            pcall(Push, "errors", MAX_ERRORS, tostring(err), MAX_ERR_LEN)
+            pcall(function()
+                local msg = WithTrace(tostring(err), 2, TRACE_LEN)
+                Push("errors", MAX_ERRORS, msg, MAX_ERR_LEN)
+            end)
             return old(err)
         end)
     end
@@ -345,53 +375,61 @@ end
 -- -------------------------------------------------------------
 -- 各页文本
 -- -------------------------------------------------------------
-local function RenderErrors()
+-- 取最近 limit 条，并告诉调用方更早有多少条没列出来
+local function RecentSlice(list, limit)
+    local out = {}
+    local n = #list
+    local start = math.max(1, n - limit + 1)
+    for i = start, n do out[#out + 1] = list[i] end
+    return out, start - 1
+end
+
+local function RenderRecentGrouped(list, field, limit, what, cap, fieldName, emptyText, emptyTips)
     local L = {}
-    local n = DB and DB.errors and #DB.errors or 0
-    L[#L + 1] = string.format("错误 %d 条（最多保留 %d，按来源插件分组）", n, MAX_ERRORS)
+    local total = list and #list or 0
+    local slice, hidden = RecentSlice(list or {}, math.max(limit, 1))
+    L[#L + 1] = string.format("%s %d 条（最多保留 %d，%s分组；下面列最近 %d 条）",
+        what, total, cap, fieldName, #slice)
     L[#L + 1] = string.rep("-", 56)
-    if n == 0 then
-        L[#L + 1] = "暂无错误记录。"
-        L[#L + 1] = ""
-        L[#L + 1] = "提示：运行时报错会自动记到这里（不需要额外设置）；"
-        L[#L + 1] = "想把原版报错弹窗也一起打开，用 /console scriptErrors 1。"
-    else
-        local groups, order = GroupBy(DB.errors, "src")
-        for _, key in ipairs(order) do
-            local g = groups[key]
-            L[#L + 1] = string.format("【%s】%d 条", key, #g)
-            for i = #g, 1, -1 do
-                L[#L + 1] = string.format("  [%s] %s", tostring(g[i].t or "?"), tostring(g[i].text or ""))
-            end
+    if total == 0 then
+        L[#L + 1] = emptyText
+        if emptyTips then
             L[#L + 1] = ""
+            for i = 1, #emptyTips do L[#L + 1] = emptyTips[i] end
         end
+        return table.concat(L, "\n")
+    end
+    local groups, order = GroupBy(slice, field)
+    for _, key in ipairs(order) do
+        local g = groups[key]
+        L[#L + 1] = string.format("【%s】%d 条", key, #g)
+        for i = #g, 1, -1 do
+            L[#L + 1] = string.format("  [%s] %s", tostring(g[i].t or "?"), tostring(g[i].text or ""))
+        end
+        L[#L + 1] = ""
+    end
+    if hidden > 0 then
+        L[#L + 1] = string.format("…更早有 %d 条没列出来（缓冲上限 %d，可先「清空本页」再复现）", hidden, cap)
     end
     return table.concat(L, "\n")
 end
 
+local function RenderErrors()
+    return RenderRecentGrouped(DB and DB.errors, "src", 10, "错误", MAX_ERRORS, "按来源插件",
+        "暂无错误记录。",
+        {
+            "每条都带 debugstack 堆栈，可直接定位到 文件:行号；",
+            "想让原版报错弹窗也一起出现，用 /console scriptErrors 1。",
+        })
+end
+
 local function RenderOutputs()
-    local L = {}
-    local n = DB and DB.output and #DB.output or 0
-    L[#L + 1] = string.format("输出 %d 条（最多保留 %d，按模块标记分组）", n, MAX_OUTPUT)
-    L[#L + 1] = string.rep("-", 56)
-    if n == 0 then
-        L[#L + 1] = "暂无记录。"
-        L[#L + 1] = ""
-        L[#L + 1] = "只采集带自建模块标记的内容（[副天赋提示]、[Sharpie…、[MyCN…、[EA…、"
-        L[#L + 1] = "[AH…、[GI…、[SGJ…）以及含 AddOns/ 堆栈的行。"
-        L[#L + 1] = "想连普通聊天一起收，用 /adb chat on。"
-    else
-        local groups, order = GroupBy(DB.output, "tag")
-        for _, key in ipairs(order) do
-            local g = groups[key]
-            L[#L + 1] = string.format("【%s】%d 条", key, #g)
-            for i = #g, 1, -1 do
-                L[#L + 1] = string.format("  [%s] %s", tostring(g[i].t or "?"), tostring(g[i].text or ""))
-            end
-            L[#L + 1] = ""
-        end
-    end
-    return table.concat(L, "\n")
+    return RenderRecentGrouped(DB and DB.output, "tag", 30, "输出", MAX_OUTPUT, "按模块标记",
+        "暂无记录。",
+        {
+            "print 已被全量采集（/adb print off 可关）；诊断报告走 AddonDebugBoardLog，自动带堆栈。",
+            "普通聊天要一起收，用 /adb chat on。",
+        })
 end
 
 local function RenderModules()
@@ -420,11 +458,9 @@ local function RenderReport()
     local mods = ModuleLines()
     for i = 1, #mods do L[#L + 1] = mods[i] end
     L[#L + 1] = ""
-    L[#L + 1] = "【错误】"
-    L[#L + 1] = RenderErrors()
+    L[#L + 1] = RenderRecentGrouped(DB and DB.errors, "src", 8, "错误", MAX_ERRORS, "按来源插件", "（无）")
     L[#L + 1] = ""
-    L[#L + 1] = "【输出】"
-    L[#L + 1] = RenderOutputs()
+    L[#L + 1] = RenderRecentGrouped(DB and DB.output, "tag", 15, "输出", MAX_OUTPUT, "按模块标记", "（无）")
     L[#L + 1] = ""
     L[#L + 1] = "=== 报告结束，整段复制发给开发即可 ==="
     return table.concat(L, "\n")
@@ -779,7 +815,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         print("|cff33ff99[DebugBoard]|r print 采集：" .. (DB.capturePrint and "开" or "关"))
     elseif cmd == "log" then
         if rest and rest ~= "" then
-            Push("output", MAX_OUTPUT, "[手动] " .. rest, MAX_OUT_LEN)
+            Push("output", MAX_OUTPUT, WithTrace("[手动] " .. rest, 3, TRACE_LEN), MAX_ERR_LEN)
             print("|cff33ff99[DebugBoard]|r 已记录")
         else
             print("用法：/adb log 要记录的文字")
@@ -823,8 +859,14 @@ ev:SetScript("OnEvent", function(_, event, arg, arg2)
 end)
 
 -- 供其它自建模块在 pcall 失败时上报：AddonDebugBoardLog("模块名", err)
-_G.AddonDebugBoardLog = function(tag, msg)
+-- trace 可省略：默认从调用方（模块里那一行）开始抓 debugstack
+_G.AddonDebugBoardLog = function(tag, msg, trace)
     if not DB then pcall(InitDB) end
     if not DB then return end
-    pcall(Push, "output", MAX_OUTPUT, string.format("[%s] %s", tostring(tag or "Log"), tostring(msg)), 900)
+    local text = string.format("[%s] %s", tostring(tag or "Log"), tostring(msg))
+    if not text:find("stack traceback", 1, true) then
+        local tb = trace and tostring(trace) or Trace(3)
+        if tb and tb ~= "" then text = text .. "\n" .. tb:sub(1, TRACE_LEN) end
+    end
+    pcall(Push, "output", MAX_OUTPUT, text, MAX_ERR_LEN)
 end
