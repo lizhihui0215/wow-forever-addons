@@ -66,3 +66,5 @@ cd /Users/lizhihui/Workspace/WOW
   `MSC.GetBestOwnedGear`，不能用身上穿的装备。
 - 蓝卡做在独立模块里，绿卡仍在主插件 `LootToast.lua` 原版；两者互斥规则见该模块 README。
 - 自建模块在 `pcall` 失败分支里要上报，别静默吞：`if AddonDebugBoardLog then AddonDebugBoardLog("模块名", tostring(err)) end`。调试台靠这个补上被 pcall 吞掉的错误。目前已接：`EA2GIBridge`、`GI_BaganatorCompat`、`EA_ShiftTotal`、`SharpieSpecArrows`、`SharpieOffspecToast`；其余模块出问题时按需补。桥接会自动附 debugstack（从调用行开始），无需自己拼 traceback。
+
+调试台默认**手动**模式（不采 print/聊天，只有报错和显式 `/adb log` 进面板）；要复现动态日志就 `/adb auto on` 开自动调试，完事 `/adb auto off` 关回去——别长期开着自动采集。

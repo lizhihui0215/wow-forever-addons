@@ -65,7 +65,8 @@ local function InitDB()
     if type(DB.output) ~= "table" then DB.output = {} end
     if DB.paused == nil then DB.paused = false end
     if DB.captureAllChat == nil then DB.captureAllChat = false end
-    if DB.capturePrint == nil then DB.capturePrint = true end
+    if DB.capturePrint == nil then DB.capturePrint = false end
+    if DB.autoMode == nil then DB.autoMode = false end
     if DB.newErrors == nil then DB.newErrors = 0 end
     if DB.minimapAngle == nil then DB.minimapAngle = 200 end
 end
@@ -118,7 +119,7 @@ local CAPTURE_TAGS = {
 }
 
 local function ShouldCapture(msg)
-    if DB and DB.captureAllChat then return true end
+    if not (DB and (DB.autoMode or DB.captureAllChat)) then return false end
     for i = 1, #CAPTURE_TAGS do
         if msg:find(CAPTURE_TAGS[i], 1, true) then return true end
     end
@@ -134,7 +135,7 @@ local function InstallPrintHook()
     local orig = _G.print
     if type(orig) ~= "function" then return end
     _G.print = function(...)
-        if DB and DB.capturePrint ~= false then
+        if DB and (DB.autoMode or DB.capturePrint) then
             local okCol, text = pcall(function(...)
                 local n = select("#", ...)
                 local parts = {}
@@ -343,8 +344,9 @@ local function EnvLines()
     end
 
     L[#L + 1] = "统计时间：" .. (date and date("%Y-%m-%d %H:%M:%S") or "?")
-    L[#L + 1] = string.format("记录开关：%s · 全量聊天采集：%s",
-        DB and DB.paused and "已暂停" or "记录中", DB and DB.captureAllChat and "开" or "关")
+    L[#L + 1] = string.format("采集模式：%s · 记录状态：%s",
+        (DB and DB.autoMode) and "自动调试（print+聊天全量）" or "手动（只记错误和 /adb log）",
+        DB and DB.paused and "已暂停" or "记录中")
     return L
 end
 
@@ -487,10 +489,8 @@ function Refresh()
     editBox:SetText(fn and fn() or "")
     if editBox.SetCursorPosition then pcall(editBox.SetCursorPosition, editBox, 0) end
     if not statusText then return end
-    local extra = ""
-    if DB.paused then extra = " · 记录已暂停" end
-    if DB.captureAllChat then extra = extra .. " · 全量聊天开" end
-    if DB.capturePrint == false then extra = extra .. " · print采集关" end
+    local extra = DB.autoMode and " · 自动调试中" or " · 手动模式"
+    if DB.paused then extra = extra .. " · 记录已暂停" end
     statusText:SetText(string.format("错误 %d · 输出 %d%s", #DB.errors, #DB.output, extra))
     if UpdateTabs then UpdateTabs() end
 end
@@ -645,9 +645,10 @@ local function CreatePanel()
         DB.paused = not DB.paused
         Refresh()
     end)
-    addBtn("全量聊天", 84, function()
-        DB.captureAllChat = not DB.captureAllChat
+    addBtn("自动捕获", 84, function()
+        local on = AutoMode()
         Refresh()
+        statusText:SetText(on and "自动调试已开：print+聊天全量记录" or "已回手动模式")
     end)
     addBtn("导入BugSack", 88, function()
         local n, why = ImportBugSack()
@@ -783,6 +784,18 @@ end
 -- -------------------------------------------------------------
 SLASH_ADDONDEBUGBOARD1 = "/adb"
 SLASH_ADDONDEBUGBOARD2 = "/dbgboard"
+-- 自动调试模式：默认手动（安静），只有调试时才临时全量采集
+function AutoMode(v)
+    if not DB then InitDB() end
+    if v == nil then v = not DB.autoMode end
+    DB.autoMode = v and true or false
+    DB.capturePrint = DB.autoMode
+    DB.captureAllChat = DB.autoMode
+    if DB.autoMode then DB.paused = false end
+    if panel and panel:IsShown() then Refresh() end
+    return DB.autoMode
+end
+
 SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
     if not DB then InitDB() end
     msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -800,6 +813,16 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         if UpdateBadge then UpdateBadge() end
         if panel and panel:IsShown() then Refresh() end
         print("|cff33ff99[DebugBoard]|r 日志已清空")
+    elseif cmd == "auto" then
+        local v = (rest or ""):lower()
+        local on
+        if v == "on" then on = true
+        elseif v == "off" then on = false
+        else on = not DB.autoMode end
+        AutoMode(on)
+        print("|cff33ff99[DebugBoard]|r " .. (on
+            and "自动调试已开：print 与聊天全量记录，复现完记得 /adb auto off"
+            or "已回手动模式：只记错误和 /adb log"))
     elseif cmd == "chat" then
         local v = (rest or ""):lower()
         if v == "on" then DB.captureAllChat = true
@@ -828,7 +851,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         if editBox.HighlightText then editBox:HighlightText() end
         print("|cff33ff99[DebugBoard]|r 报告已生成并全选，Cmd+C 复制")
     else
-        print("|cff33ff99[DebugBoard]|r /adb 打开 · /adb clear 清空 · /adb chat on|off 全量聊天 · /adb print on|off 采集 print · /adb log 文字 · /adb report 生成报告")
+        print("|cff33ff99[DebugBoard]|r /adb 打开 · /adb auto on|off 自动调试(全量采集) · /adb log 文字 手动记一条 · /adb report 生成报告 · /adb clear 清空")
     end
 end
 
