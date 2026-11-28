@@ -167,7 +167,7 @@ local function CreateCard()
 
     f.Gain = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.Gain:SetPoint("TOPLEFT", f.Name, "BOTTOMLEFT", 0, -3)
-    f.Gain:SetTextColor(0.2, 1, 0.2)
+    f.Gain:SetTextColor(0.55, 0.80, 1.0)
 
     f.Hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.Hint:SetPoint("TOPLEFT", f.Gain, "BOTTOMLEFT", 0, -2)
