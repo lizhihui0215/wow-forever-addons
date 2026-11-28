@@ -28,6 +28,7 @@ SIMPLE_ADDONS=(
   AddonDebugBoard
   SharpieSpecArrows
   SharpieOffspecToast
+  SharpieLevelWeights
 )
 
 # 子插件：真身放父插件目录下，AddOns 一级建软链（客户端只扫一级）

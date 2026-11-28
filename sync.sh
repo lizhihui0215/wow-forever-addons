@@ -28,6 +28,7 @@ SIMPLE_ADDONS=(
   AddonDebugBoard
   SharpieSpecArrows
   SharpieOffspecToast
+  SharpieLevelWeights
 )
 
 NESTED_ADDONS=(

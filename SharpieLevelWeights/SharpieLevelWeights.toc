@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: |cff66ccffSharpie 练级权重矫正|r
+## Notes: 只对 SharpiesGearJudge 的练级档（<60 级）生效：护甲×4、敏捷×0.15、耐力×1.25、智力×0.8、火抗每点 2 分。只改内存里的权重表，不碰主插件任何文件。
+## Author: Doubao
+## Version: 1.0.0
+## Dependencies: SharpiesGearJudge
+## SavedVariables: SharpieLevelWeightsDB
+SharpieLevelWeights.lua
