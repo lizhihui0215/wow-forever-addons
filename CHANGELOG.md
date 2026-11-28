@@ -30,6 +30,13 @@
 - **SharpieTargetWatch**（目标描边 + ToT 面板 + 标记轮盘）—— 标记统一交给 EasyMarksForever。插件本体与存档已从客户端移除，备份见 `~/Documents/WoW插件备份/2026-11-28-移除SharpieTargetWatch/`。
 - **GI_TrashCompact**（清背包面板紧凑化）—— 按需求撤回，目录已删除，GearInsight 原文件未受影响。
 
+### 整改（第三方污染清理）
+
+- **EasyMarksForever** —— 恢复英文原版 `.toc` 与 `.lua`（此前有 51 行中文直接写在原文件里）。汉化改由 `MyCNLocale_EasyMarks` 在运行时接管，标题与三个按键绑定名照旧中文，界面无变化。现状备份在 `~/Documents/WoW插件备份/2026-11-28-113649-回滚EasyMarks/`，恢复后与原版逐文件一致。
+- **SharpiesGearJudge** —— 从 GitHub 官方 Release `v3.8.1` 取原包，恢复三个被改文件：`Interface.lua`（4963 → 4550 行，去掉自加的 `MSC.PickArrowTexture` 与 `/sgjbag`）、`Judge.lua`（1582 → 1573 行，去掉 tooltip 双箭头/百分比）、`LootToast.lua`（231 → 193 行，去掉副天赋拾取卡）。其余文件与官方包逐字节一致，自建模块 `SharpieSpecArrows` 及一级软链原样保留。替换前备份整包在 `~/Documents/WoW插件备份/2026-11-28-114114-回滚Sharpie/`。
+- **功能影响**：回滚后 `SharpieSpecArrows` 检测不到 `MSC.PickArrowTexture`，会自动接管背包角标、roll 框与 tooltip 的三系提升行；唯一丢失的是拾取时的「副天赋升级件」蓝框卡，需要的话另做独立模块。
+- **遗留**：`SharpieSpecArrows` 仍保留在主插件目录内（树状结构），官方整包升级时先把该目录移出，升级后再放回。
+
 ## 2026-11-27
 
 ### 新增

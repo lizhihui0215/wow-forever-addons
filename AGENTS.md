@@ -43,6 +43,15 @@ cd /Users/lizhihui/Workspace/WOW
 - `README.en.md` —— 英文版
 - `CHANGELOG.md` —— 按日期的改动记录
 
+## 第三方插件只读
+
+- **任何第三方插件目录禁止直接编辑**（`SharpiesGearJudge`、`EasyAuction`、`GearInsight_Forever`、`Baganator`、`EasyMarksForever`、`Details`、`GSE`、`SilverDragon`、`ItemRackForever` 等）。
+- 需要扩展行为时，新建独立模块并接管；确实无法外挂的，必须先记录到 `CHANGELOG.md` 的「整改」一节并说明回滚方式。
+- 升级第三方插件用官方包整体替换（CurseForge / GitHub Releases），不要手工合并文件。
+- 核对是否被改：下载同版本官方包后逐文件比对，例如
+  `diff -rq <官方包目录> "/Applications/World of Warcraft/_forever_/Interface/AddOns/<插件目录>"`。
+- 2026-11-28 已清理 `EasyMarksForever`、`SharpiesGearJudge` 两处历史污染，详见 `CHANGELOG.md`。
+
 ## 已知约定
 
 - 汉化统一走 `MyCNLocale` 系列，不要在第三方插件里写中文
