@@ -1,0 +1,51 @@
+# AGENTS.md
+
+本仓库的协作约定。任何 AI 助手或人改动代码前，先读完本文件。
+
+## 项目定位
+
+- 客户端：<strong>《魔兽世界："无限"》</strong>（WoW: Forever 1.60.1，接口 16001）
+- 内容：自建插件与中文汉化补丁，**不含任何第三方原文件**
+- **仓库是唯一真源（single source of truth）**；客户端的
+  `_forever_/Interface/AddOns` 只是运行副本
+
+## 硬规则
+
+1. **不要直接改第三方插件原文件。** 需要扩展时做成独立子插件/模块；确实无法外挂的改动，
+   必须在 `CHANGELOG.md` 记录改了哪几个文件、为什么、怎么回滚。
+2. **不碰 `WTF` 存档**，不删任何未备份的目录。
+3. 每次改动都要更新 `CHANGELOG.md`（按日期，用 Added / Changed / Fixed / Removed 分类）。
+4. 提交信息用中文，写清模块名与做了什么。
+5. 两个子插件必须保持树状结构：真身在父插件目录，`AddOns` 一级放相对软链
+   （客户端只扫一级目录）：
+   - `EasyAuction/EA_ShiftTotal` + `AddOns/EA_ShiftTotal`
+   - `SharpiesGearJudge/SharpieSpecArrows` + `AddOns/SharpieSpecArrows`
+
+## 双向同步（每次改完必做）
+
+```bash
+cd /Users/lizhihui/Workspace/WOW
+
+./install.sh --dry-run   # 1. 先看会动哪些文件
+./install.sh             # 2. 仓库 → 客户端（自动备份到 ~/Documents/WoW插件备份/<时间>-install/）
+./sync.sh                # 3. 客户端 → 仓库 → commit → push
+./verify-sync.sh         # 4. 校验两边一致，输出差异清单
+```
+
+- 在**客户端**里改的：以客户端为最新，跑 `sync.sh` 收回来再 push
+- 在**仓库**里改的：以仓库为最新，跑 `install.sh` 部署下去
+- 两边都有改动：先 `sync.sh` 收回，人工合并，再 `install.sh` 下发，最后 `verify-sync.sh` 校验
+- `verify-sync.sh` 返回非 0 表示仍有差异，必须拉平后才算完成
+
+## 文档
+
+- `README.md` —— 安装、清单、命令、FAQ
+- `README.en.md` —— 英文版
+- `CHANGELOG.md` —— 按日期的改动记录
+
+## 已知约定
+
+- 汉化统一走 `MyCNLocale` 系列，不要在第三方插件里写中文
+- `EA2GIBridge` 的桶键固定为 `forever-<阵营>`，不要改回服务器名
+- `SharpieSpecArrows` 依赖 `SharpiesGearJudge` 的 `MSC.PickArrowTexture`；若要回滚主插件，
+  `Judge.lua` 与 `Interface.lua` 必须一起回滚，否则 tooltip 双箭头失效

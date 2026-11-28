@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **AGENTS.md / verify-sync.sh** —— 仓库协作约定文件（硬规则、树状结构、双向同步流程）与一致性校验脚本：对 15 个模块逐个 `diff -r`，过滤 `.DS_Store`，有差异返回 1 并列出明细。
 - **install.sh / sync.sh** —— 一键部署与反向同步脚本。`install.sh` 备份同名目录后把仓库部署到 `AddOns`，自动处理 `EA_ShiftTotal`、`SharpieSpecArrows` 的树状软链，支持 `--dry-run`、`--game`、`--uninstall`、`--no-backup`；`sync.sh` 把客户端最新文件覆盖回仓库并自动 commit + push，支持 `--check`、`--no-push`、`-m`。
 - **GI_BaganatorCompat 1.0.0** —— 独立兼容层，把 GearInsight 的「清背包 / 卖垃圾」按钮挂到任意皮肤的 Baganator 背包窗口。按帧名通配匹配 `Baganator_(Single|Category)ViewBackpackViewFrame*`，复用 `BagButtons.Attach`，事件触发 + 3 秒兜底补扫，命令 `/gibc`。未改动 GearInsight 与 Baganator 原文件。
 - **MyCNLocale_DetailsPlugins、MyCNLocale_SGJ、MyCNLocale_SilverDragon** —— 汉化子模块补齐：Details 扩展模块、Sharpie 的 525 条中文词条、SilverDragon 全菜单。

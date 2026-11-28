@@ -6,6 +6,7 @@
 - 平台：macOS（Windows 客户端路径同理，把 `_forever_` 换成本机安装目录）
 - 依赖基座：EasyAuction、GearInsight_Forever、Baganator、SharpiesGearJudge（需自行安装）
 - 更新记录：[CHANGELOG.md](CHANGELOG.md)
+- 协作约定：[AGENTS.md](AGENTS.md)（改代码前先读）
 
 ## 目录结构
 
@@ -122,6 +123,7 @@ cd /Users/lizhihui/Workspace/WOW
 - 以**客户端里的文件**为准：`sync.sh` 把 `AddOns` 里的最新版本覆盖回仓库，自动处理两个嵌套真身的路径
 - 无变化会跳过提交；不想推送加 `--no-push`，自定义提交信息加 `-m "..."`
 - 反过来在仓库里改完，用 `./install.sh` 部署回客户端
+- 两边拉完跑 `./verify-sync.sh` 校验：15 个模块逐个 `diff`，返回非 0 表示仍有差异，必须拉平才算完成
 
 ## 卸载
 
