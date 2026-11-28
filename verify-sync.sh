@@ -11,7 +11,7 @@ SIMPLE_ADDONS=(
   AHProfitExport EA2GIBridge GI_BaganatorCompat
   MyCNLocale MyCNLocale_BuyEmAll MyCNLocale_Details MyCNLocale_DetailsPlugins
   MyCNLocale_EasyMarks MyCNLocale_GSE MyCNLocale_ItemRack MyCNLocale_MBB
-  MyCNLocale_SGJ MyCNLocale_SilverDragon MyCNLocale_LFG SharpieLevelWeights
+  MyCNLocale_SGJ MyCNLocale_SilverDragon MyCNLocale_LFG MyCNLocale_FDJ SharpieLevelWeights
   AddonDebugBoard
   SharpieSpecArrows SharpieOffspecToast
 )

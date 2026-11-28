@@ -4,6 +4,14 @@
 
 ## 2026-11-29
 
+### 新增
+
+- **MyCNLocale_FDJ 1.0.0** —— 地下城手册（ForeverDungeonJournal）独立简体中文汉化子模块，不修改主插件原文件：完整汉化全部 31 个地下城名称/地点/简介、200 条任务备注（含 `Optional introductory quest:`）、17 条任务警告、306 条起止地名/子区域/特殊触发说明（含坐标保护）、硬编码红字提示（`Full Items Data TBD` / `Full Quests TBD`），并内置客户端 NPC 名称自动学习覆盖 `ARROW_NPC_IDS` 全部 250+ 任务 NPC。
+
+### 变更
+
+- **MyCNLocale_SGJ** —— 适配 SharpiesGearJudge 3.9.3-Forever（移除自带 `zhCN.lua`），补全全部 2,157 条简体中文界面、设置面板、标签页与属性词条（跳过属性解析正则），并在加载/登录时动态刷新 `MSC.ShortNames`、`MSC.StatShortNames`、`MSC.PrettyNames`、`MSC.RegisteredTabs`、`StaticPopupDialogs` 及饰品备注缓存表；同步润色 23 处繁转简用语为国服习惯表达。
+
 ### 修复
 
 - **AddonDebugBoard：真正的根因（toc 引用不存在的库，插件整个加载失败）** —— 客户端那份 `.toc` 里列了 `Libs\LibStub\LibStub.lua`、`Libs\CallbackHandler-1.0\...`、`Libs\LibDataBroker-1.1\...`、`Libs\LibDBIcon-1.0\...` 四行，但目录里从来没有 `Libs`。toc 里列的文件缺一个，整个 addon 加载失败：一行 lua 都不执行，所以存档落成 `AddonDebugBoardDB = nil`、`/adb` 是未知命令、小地图没有按钮，而且 BugGrabber 也抓不到（加载期失败不进错误钩子）。现已补齐这 4 个库（从 PallyPower 内置版复制，40 KB）并真正用起来。

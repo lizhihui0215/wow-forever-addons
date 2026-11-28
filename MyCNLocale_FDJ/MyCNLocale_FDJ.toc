@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: MyCNLocale - DungeonJournal
+## Title-zhCN: |cff00ccff汉化子模块：地下城手册 (DungeonJournal)|r
+## Notes: Standalone zhCN localization patch for ForeverDungeonJournal.
+## Notes-zhCN: 地下城手册 (ForeverDungeonJournal) 完整简体中文独立汉化补丁，主插件更新不覆盖。
+## Author: MyCNLocale
+## Version: 1.0.0
+## Category: 我的汉化补丁
+## Group: MyCNLocale
+## Dependencies: MyCNLocale
+## OptionalDeps: ForeverDungeonJournal
+
+MyCNLocale_FDJ_Data.lua
+MyCNLocale_FDJ.lua
