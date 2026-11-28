@@ -1,42 +1,73 @@
 # WoW Forever 自建插件合集
 
-《魔兽世界："无限"》（WoW: Forever 1.60.1，接口 16001）的自制插件与汉化补丁。
-全部为自建模块，**不修改任何第三方插件原文件**，主插件更新时不会被覆盖。
+《魔兽世界："无限"》（WoW: Forever 1.60.1，接口 16001）的自制插件与汉化补丁合集。
+全部为独立模块，**不修改任何第三方插件原文件**，主插件升级时不会被覆盖。
+
+- 平台：macOS（Windows 客户端路径同理，把 `_forever_` 换成本机安装目录）
+- 依赖基座：EasyAuction、GearInsight_Forever、Baganator、SharpiesGearJudge（需自行安装）
+- 更新记录：[CHANGELOG.md](CHANGELOG.md)
+
+## 目录结构
+
+```
+WOW/
+├── AHProfitExport/            # 拍卖行专业利润导出
+├── EA2GIBridge/               # EasyAuction → GearInsight 价格桥
+├── GI_BaganatorCompat/        # GI 清背包按钮 · Baganator 兼容层
+├── EA_ShiftTotal/             # EasyAuction 括号总价（真身，实际放 EasyAuction/ 下）
+├── SharpieSpecArrows/         # Sharpie 三系箭头（真身，实际放 SharpiesGearJudge/ 下）
+├── MyCNLocale/                # 汉化框架总控
+├── MyCNLocale_BuyEmAll/       # 汉化 · 批量购买助手
+├── MyCNLocale_Details/        # 汉化 · Details 词条补全
+├── MyCNLocale_DetailsPlugins/ # 汉化 · Details 扩展模块
+├── MyCNLocale_EasyMarks/      # 汉化 · EasyMarks 标记轮盘
+├── MyCNLocale_GSE/            # 汉化 · GSE 一键宏
+├── MyCNLocale_ItemRack/       # 汉化 · ItemRack 一键换装
+├── MyCNLocale_MBB/            # 汉化 · 小地图图标收纳
+├── MyCNLocale_SGJ/            # 汉化 · Sharpie 装备评分
+├── MyCNLocale_SilverDragon/   # 汉化 · SilverDragon 稀有怪
+├── CHANGELOG.md
+└── README.md
+```
 
 ## 安装
 
-1. 完全退出游戏客户端。
-2. 把本仓库中除 README 外的每个目录，复制到：
+1. 完全退出游戏客户端（`/reload` 不会重新扫描新增目录）。
+2. 把本仓库内每个插件目录复制到：
 
 ```
 /Applications/World of Warcraft/_forever_/Interface/AddOns/
 ```
 
-3. 两个「子插件」按树状结构摆放（客户端只扫 AddOns 一级目录，靠软链加载）：
+3. 两个「子插件」按树状结构摆放，客户端只扫 AddOns 一级目录，靠软链加载：
 
 ```bash
 cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
-# EA_ShiftTotal 真身放进 EasyAuction 目录，再建一级软链
+
+# EA_ShiftTotal：真身放进 EasyAuction，再建一级软链
 mv EA_ShiftTotal EasyAuction/EA_ShiftTotal
 ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 
-# SharpieSpecArrows 真身放进 SharpiesGearJudge 目录，再建一级软链
+# SharpieSpecArrows：真身放进 SharpiesGearJudge，再建一级软链
 mv SharpieSpecArrows SharpiesGearJudge/SharpieSpecArrows
 ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
 ```
 
-4. 重启客户端（`/reload` 不会重新扫描新增目录），在插件列表中勾选。
+4. 启动游戏，在插件列表里勾选本次新增的条目。首次进游戏后：
+   - `/eagib status` —— 确认 EasyAuction 与 GearInsight 两边就绪
+   - `/ahprofit` —— 导出专业利润，之后 `/reload` 存盘
+   - `/sgjarrows` —— 查看三系箭头状态
 
 ## 插件清单
 
 | 目录 | 版本 | 作用 | 命令 | 依赖 |
 |---|---|---|---|---|
 | `AHProfitExport` | — | 导出 EasyAuction 专业利润表到 `AHProfitExportDB`，需 `/reload` 存盘 | `/ahprofit` | EasyAuction |
-| `EA2GIBridge` | 1.0.0 | 把 EasyAuction 单件行情写入 GearInsight 的 scan 价槽位，清背包按真实拍卖价排序 | `/eagib`、`/eagib status` | EasyAuction、GearInsight_Forever |
+| `EA2GIBridge` | 1.0.0 | 把 EasyAuction 单件行情写入 GearInsight 的 scan 价槽位，清背包按真实拍卖价排序 | `/eagib`、`/eagib status`、`/eagib bug` | EasyAuction、GearInsight_Forever |
 | `GI_BaganatorCompat` | 1.0.0 | 把 GearInsight 的「清背包 / 卖垃圾」按钮挂到任意皮肤的 Baganator 背包窗口 | `/gibc` | GearInsight_Forever、Baganator |
-| `EA_ShiftTotal` | 3.2 | EasyAuction 悬停时在「卖店价」「拍卖价（税后）」右侧括号显示背包总价 | `/eat`、`/eat bug`、`/eat test` | EasyAuction |
-| `SharpieSpecArrows` | 1.0.0 | 给 Sharpie's Gear Judge 加三系提升箭头（惩戒绿 / 神圣蓝 / 防护橙），背包角标、roll 框、tooltip | `/sgjarrows` | SharpiesGearJudge |
-| `MyCNLocale` | 1.0.0 | 独立汉化框架总控：运行时翻译 UI 文本，不侵入主插件 | — | — |
+| `EA_ShiftTotal` | 3.2 | 悬停 EasyAuction 物品时，在「卖店价」「拍卖价（税后）」右侧括号显示背包总价 | `/eat`、`/eat bug`、`/eat test` | EasyAuction |
+| `SharpieSpecArrows` | 1.0.0 | 给 Sharpie's Gear Judge 加三系提升箭头（惩戒绿 / 神圣蓝 / 防护橙），覆盖背包角标、roll 框、tooltip | `/sgjarrows` | SharpiesGearJudge |
+| `MyCNLocale` | 1.0.0 | 汉化框架总控：运行时翻译 UI 文本 | — | — |
 | `MyCNLocale_BuyEmAll` | 1.0.0 | 汉化「批量购买助手」窗口与二次确认弹窗 | — | MyCNLocale |
 | `MyCNLocale_Details` | 1.0.0 | 补全 Details! 中文语言包缺失的 18 条词条 | — | MyCNLocale |
 | `MyCNLocale_DetailsPlugins` | 1.0.0 | 汉化 Details 的仇恨 / 首领 / 坦克等英文子模块 | — | MyCNLocale |
@@ -49,18 +80,31 @@ ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
 
 ## 需要自行安装的第三方主插件
 
-本仓库**只包含自建模块**，以下主插件请从 CurseForge 或新手盒子获取：
-
 - **EasyAuction** —— `EA_ShiftTotal`、`EA2GIBridge`、`AHProfitExport` 的必要前置
 - **GearInsight_Forever** —— `EA2GIBridge`、`GI_BaganatorCompat` 的必要前置
 - **Baganator** —— `GI_BaganatorCompat` 使用
 - **SharpiesGearJudge** —— `SharpieSpecArrows` 的必要前置
-- 汉化模块对应插件：BuyEmAllForeverFix、Details、EasyMarksForever、GSE、ItemRackForever、MinimapButtonButton、SilverDragon
+- 汉化对应插件：BuyEmAllForeverFix、Details、EasyMarksForever、GSE、ItemRackForever、MinimapButtonButton、SilverDragon
 
-第三方插件的版权归各原作者所有。本仓库仅存放自建部分，不含任何第三方原文件。
+以上请从 CurseForge 或新手盒子获取。第三方插件的版权归各原作者所有，本仓库不含任何第三方原文件。
 
-## 说明
+## 卸载
 
-- 所有插件代码均为自用脚本，**未在游戏内全量验收**；改动前请先备份 `Interface/AddOns` 与 `WTF`。
-- `MyCNLocale` 系列通过运行时替换 `FontString` 文本实现汉化，不写死到主插件文件。
-- `EA2GIBridge` 的桶键固定为 `forever-<阵营>`，同阵营所有角色共享同一价格桶。
+```bash
+cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
+rm -rf AHProfitExport EA2GIBridge GI_BaganatorCompat MyCNLocale MyCNLocale_* \
+       EA_ShiftTotal SharpieSpecArrows EasyAuction/EA_ShiftTotal \
+       SharpiesGearJudge/SharpieSpecArrows
+```
+
+删掉软链与真身后，游戏内不会再加载这些模块；对应的 `WTF/Account/<账号>/SavedVariables/` 存档可保留，重新安装即恢复配置。
+
+## 验收状态
+
+本仓库代码为自用脚本，按实际客户端接口编写，**尚未在游戏内全量验收**。涉及界面挂载（Baganator 按钮、背包角标、tooltip 行）的模块，改动后建议先在测试角色上 `/reload` 观察，再上主号使用。改动前请备份 `Interface/AddOns` 与 `WTF`。
+
+## 常见问题
+
+- **`/eagib` 只提示 help** —— 客户端完全重启一次；`/eagib status` 若显示 EasyAuction 未就绪，先到拍卖行扫一次行情。
+- **背包箭头跑到格子外面** —— 同格可能同时挂着本模块与 DF 的 `dfbis` 角标，在 `/baganator` 角标自定义里移除 `dfbis` 即可。
+- **清背包看不到拍卖价** —— 确认 `EA2GIBridge` 已勾选且桶键为 `forever-<阵营>`，必要时 `/eagib bug` 出诊断报告。

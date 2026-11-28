@@ -1,0 +1,75 @@
+# 更新日志
+
+本文件记录本仓库各模块的改动。日期为实际操作日期，模块版本取自对应 `.toc`。
+
+## 2026-11-28
+
+### 新增
+
+- **GI_BaganatorCompat 1.0.0** —— 独立兼容层，把 GearInsight 的「清背包 / 卖垃圾」按钮挂到任意皮肤的 Baganator 背包窗口。按帧名通配匹配 `Baganator_(Single|Category)ViewBackpackViewFrame*`，复用 `BagButtons.Attach`，事件触发 + 3 秒兜底补扫，命令 `/gibc`。未改动 GearInsight 与 Baganator 原文件。
+- **MyCNLocale_DetailsPlugins、MyCNLocale_SGJ、MyCNLocale_SilverDragon** —— 汉化子模块补齐：Details 扩展模块、Sharpie 的 525 条中文词条、SilverDragon 全菜单。
+
+### 修复
+
+- **EA2GIBridge**
+  - `/eagib` 只提示 help：根因是本服没有 `CRAFT_SHOW` 事件，原代码直接 `RegisterEvent` 抛错，文件在注册斜杠命令前中断。已删除该事件，所有事件注册改 `pcall` 兜底。
+  - 桶键为空导致价格写不进 GearInsight：本服 `GetRealmName()` 返回空串，`Prices.Bucket()` 返回 nil。改为在桥接内包一层 `Bucket` 做兜底，写入计数改读 `SetScan` 真实返回值。
+  - 小号各存一桶：`UnitFullName` 第二段是本服的角色后缀，不能当服务器名。兜底改为固定令牌 `forever`，桶键统一为 `forever-<阵营>`，同阵营共享。
+  - 新增 `/eagib bug`（别名 `/eagib report`）诊断报告，写 BugSack，失败回退自带可复制窗口。
+- **EA_ShiftTotal 3.2**
+  - 悬停 EasyAuction 时反复 `HookScript` bad argument（累计 86 次）：主通道改为 `TooltipDataProcessor.AddTooltipPostCall`，`HookScript` 回退加 `HasScript` 探活 + `pcall`，失败帧记入 `failedFrames` 不再重试。
+  - 总价从独立一行改为挂在「卖店价」「拍卖价（税后）」两行右侧括号内；追加前先剥离本插件旧括号段，防止重复叠加；主插件价格行晚写入时延迟一帧补标；Shift 按下/松开都重建 tooltip。
+- **SharpieSpecArrows**
+  - 背包格箭头贴出格子：单系/降级 18→17，两系组合 36→32，三系组合 44→40，`bag` 角标 `onInit` 加 `tex.padding = 1.8` 向内收。
+  - 同格与 DF 的 `dfbis` 角标重叠，可在 `/baganator` 角标自定义里移除 `dfbis`。
+
+### 移除
+
+- **SharpieTargetWatch**（目标描边 + ToT 面板 + 标记轮盘）—— 标记统一交给 EasyMarksForever。插件本体与存档已从客户端移除，备份见 `~/Documents/WoW插件备份/2026-11-28-移除SharpieTargetWatch/`。
+- **GI_TrashCompact**（清背包面板紧凑化）—— 按需求撤回，目录已删除，GearInsight 原文件未受影响。
+
+## 2026-11-27
+
+### 新增
+
+- **子插件树状布局** —— `EA_ShiftTotal` 真身移入 `EasyAuction/`，`SharpieSpecArrows` 真身移入 `SharpiesGearJudge/`，AddOns 一级各建相对软链（客户端只扫一级目录）。父插件 toc 未改。附恢复脚本 `恢复子插件.sh`，父插件整目录升级后可补回真身并重建软链。
+- **SharpieTargetWatch 1.1** —— 默认给目标姓名板描金边，`/stw icon` 改打骷髅，顶部面板显示「目标 → 它的目标（血%）」。v1.3 时移除环形菜单与自动标记，仅保留描边与 ToT 面板（最终于 11-28 整体移除）。
+- **EA2GIBridge 初版** —— 把 EasyAuction 单件行情写入 GearInsight 的 scan 价槽位，触发登录 3 秒、背包变动、银行打开、专业窗口、AH 关门与 60 秒兜底。
+- **MyCNLocale 框架及 6 个子模块** —— BuyEmAll、EasyMarks、ItemRack、MBB、SGJ、SilverDragon 上线，运行时替换 UI 文本，不写入主插件文件。
+
+### 变更
+
+- **SharpieSpecArrows 配色 v1.5** —— 惩戒 `#46EB5F`、神圣 `#56C8FF`、防护 `#FF8A1E`，备份在 `~/Documents/WoW插件备份/2026-11-27-箭头配色/`。
+
+## 2026-11-26
+
+### 新增
+
+- **SharpieSpecArrows 独立子插件** —— `Dependencies: SharpiesGearJudge`，自包含判定（假天赋按 `BuildMatch` 截点，48 级 39 点）、多箭头贴图组合、按 link 缓存；Baganator 侧静默主插件 `sharpies_gear_judge` 的 `onUpdate`，自注册 `sharpie_spec_arrows`；接管 roll 框与 tooltip 追加行；命令 `/sgjarrows`。
+- **EasyMarks 汉化** —— 原插件 `.toc` 标题与 `.lua` 内 51 行绑定名、聊天提示改为中文（此改动直接落在原文件，与 `MyCNLocale_EasyMarks` 功能重叠）。
+
+### 修复
+
+- **Sharpie 背包三色箭头** —— 贴图由 60/120/180 宽改为 2 的幂（64×64、128×64、256×64），三箭头画布铺满 256 宽、显示 44×11；判定结果缓存加计数器，超过 800 条自动清空；修复 `FastBagArrows=false` 时误返回 nil。
+
+## 2026-11-24
+
+### 新增
+
+- **AHProfitExport** —— 读 EasyAuction 专业经济引擎的排名数据（炼金 171、铭文 2937），把配方与市场物品写入 `AHProfitExportDB`，命令 `/ahprofit`，需 `/reload` 存盘。
+- **插件体检报告** —— 扫描 75 个插件目录（963 MB）、77 条启用记录、7 条真实报错，逐个核对 TOC 的 Interface、语言与依赖，输出 `魔兽插件体检报告.md`。
+- **MaxDps 中文版** —— 基于英文原版的汉化版本（后续已从客户端移除，备份在 `~/Documents/WoW插件备份/2026-11-24-MaxDps中文版/`）。
+
+## 版本一览
+
+| 模块 | 当前版本 | 状态 |
+|---|---|---|
+| EA_ShiftTotal | 3.2 | 服役 |
+| SharpieSpecArrows | 1.0.0（配色 v1.5） | 服役 |
+| EA2GIBridge | 1.0.0 | 服役 |
+| GI_BaganatorCompat | 1.0.0 | 服役 |
+| AHProfitExport | —（未写 Version） | 服役 |
+| MyCNLocale 及 9 个子模块 | 1.0.0 | 服役 |
+| SharpieTargetWatch | 1.3 | 已移除（11-28） |
+| GI_TrashCompact | — | 已删除（11-28） |
+| MaxDps 中文版 | — | 已移除 |
