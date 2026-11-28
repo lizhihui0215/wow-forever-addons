@@ -69,7 +69,11 @@ local function InitDB()
     if DB.autoMode == nil then DB.autoMode = false end
     if DB.bgSynced == nil then DB.bgSynced = 0 end
     if DB.newErrors == nil then DB.newErrors = 0 end
-    if DB.minimapAngle == nil then DB.minimapAngle = 200 end
+    if DB.minimapAngle == nil then DB.minimapAngle = 300 end
+    -- LibDBIcon 用的就是这张表（hide/minimapPos/lock），存进 SV 才能在图标盒里记住位置
+    if type(DB.minimap) ~= "table" then
+        DB.minimap = { hide = false, minimapPos = DB.minimapAngle, lock = false }
+    end
 end
 
 -- 立刻初始化：SavedVariables 在 lua 执行前就已就绪，不依赖 ADDON_LOADED 的事件名匹配
@@ -752,7 +756,13 @@ local function PlaceMinimapButton()
     local mw = (Minimap.GetWidth and Minimap:GetWidth()) or 140
     local radius = mw * 0.55
     local mx, my = Minimap:GetCenter()
-    if not mx then return end
+    if not mx then
+        -- 小地图还没定位（极端情况）：先固定在屏幕右上，至少能看见
+        minimapBtn:ClearAllPoints()
+        minimapBtn:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -120, -120)
+        minimapBtn:Show()
+        return
+    end
     local k = ((Minimap:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
     minimapBtn:ClearAllPoints()
     minimapBtn:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
@@ -765,8 +775,9 @@ local function CreateMinimapButton()
     if minimapBtn or not _G.Minimap then return end
     local b = CreateFrame("Button", "AddonDebugBoardMinimapButton", UIParent)
     b:SetSize(32, 32)
-    b:SetFrameStrata("MEDIUM")
-    b:SetFrameLevel(12)
+    -- 提到 TOOLTIP 层：小地图左下就是动作条/Buff/团队框的地盘，MEDIUM 会被整块盖住
+    b:SetFrameStrata("TOOLTIP")
+    b:SetFrameLevel(20)
     b:RegisterForClicks("LeftButtonUp")
     b:SetMovable(true)
     b:RegisterForDrag("LeftButton")
@@ -842,6 +853,43 @@ local function CreateMinimapButton()
 end
 
 -- -------------------------------------------------------------
+-- 标准小地图按钮（LibDBIcon 注册，和 PallyPower / SilverDragon / Details 那种一模一样）
+-- 好处：圆环边框、位置/收纳状态都由 LibDBIcon 维护，MBB 也认它、能收进图标盒
+-- -------------------------------------------------------------
+local ldbIconObj
+local function SetupLDBIcon()
+    if ldbIconObj then return true end
+    if type(LibStub) ~= "function" then return false end
+    local ldb = LibStub("LibDataBroker-1.1", true)
+    local ldbicon = LibStub("LibDBIcon-1.0", true)
+    if not (ldb and ldbicon) then return false end
+    local ok, o = pcall(function()
+        return ldb:NewDataObject("AddonDebugBoard", {
+            type = "launcher",
+            label = "自建插件调试台",
+            icon = "Interface\\AddOns\\AddonDebugBoard\\Media\\icon",
+            OnClick = function() TogglePanel() end,
+            OnTooltipShow = function(tt)
+                if not tt then return end
+                tt:AddLine("自建插件调试台")
+                tt:AddLine("左键打开面板 · 在图标盒里可拖动/收起", 1, 1, 1)
+                if DB and (DB.newErrors or 0) > 0 then
+                    tt:AddLine(string.format("有 %d 条新错误待看", DB.newErrors), 1, 0.4, 0.4)
+                end
+            end,
+        })
+    end)
+    if not (ok and o) then return false end
+    DB.minimap.hide = false
+    pcall(ldbicon.Register, ldbicon, "AddonDebugBoard", o, DB.minimap)
+    if ldbicon.Refresh then pcall(ldbicon.Refresh, ldbicon, "AddonDebugBoard", DB.minimap) end
+    ldbIconObj = o
+    Push("output", MAX_OUTPUT, string.format("[按钮] LibDBIcon 已注册（图标盒位置 %s°）",
+        tostring(math.floor(DB.minimap.minimapPos or DB.minimapAngle or 300))), MAX_OUT_LEN)
+    return true
+end
+
+-- -------------------------------------------------------------
 -- 命令
 -- -------------------------------------------------------------
 SLASH_ADDONDEBUGBOARD1 = "/adb"
@@ -867,17 +915,26 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
     if cmd == "" then
         TogglePanel()
     elseif cmd == "btn" then
-        -- 强制重建小地图按钮：位置飘了、被别的 UI 挡住、或怀疑根本没创建时用
+        -- 强制重建/刷新小地图按钮：默认 300°（右下），也可 /adb btn 200 指定角度
+        local deg = tonumber(rest) or 300
+        DB.minimapAngle = deg
+        DB.minimap.minimapPos = deg
+        DB.minimap.hide = false
         if minimapBtn then minimapBtn:Hide(); minimapBtn = nil end
-        CreateMinimapButton()
-        if minimapBtn then
-            print(string.format("|cff33ff99[DebugBoard]|r 按钮已重建：角度 %s°，左下角 (%s, %s)，小地图%s",
-                tostring(math.floor(DB.minimapAngle or 200)),
-                tostring(math.floor(minimapBtn:GetLeft() or -1)),
-                tostring(math.floor(minimapBtn:GetBottom() or -1)),
-                (Minimap and Minimap:IsShown()) and "显示中" or "隐藏"))
+        if SetupLDBIcon() then
+            local ldbicon = LibStub and LibStub("LibDBIcon-1.0", true)
+            if ldbicon and ldbicon.Refresh then pcall(ldbicon.Refresh, ldbicon, "AddonDebugBoard", DB.minimap) end
+            print(string.format("|cff33ff99[DebugBoard]|r 标准小地图按钮已刷新：位置 %s°（没看到就点一下图标盒，可能被 MBB 收进去了）", tostring(math.floor(deg))))
         else
-            print("|cff33ff99[DebugBoard]|r 重建失败：找不到 Minimap，按钮无法定位")
+            CreateMinimapButton()
+            if minimapBtn then
+                print(string.format("|cff33ff99[DebugBoard]|r 自绘按钮已重建：角度 %s°，左下角 (%s, %s)",
+                    tostring(math.floor(deg)),
+                    tostring(math.floor(minimapBtn:GetLeft() or -1)),
+                    tostring(math.floor(minimapBtn:GetBottom() or -1))))
+            else
+                print("|cff33ff99[DebugBoard]|r 重建失败：LibDBIcon 不可用，且找不到 Minimap")
+            end
         end
     elseif cmd == "open" then
         CreatePanel()
@@ -948,15 +1005,19 @@ ev:SetScript("OnEvent", function(_, event, arg, arg2)
         InstallHooks()
         local kind = arg and "登录" or (arg2 and "重载" or "切换区域")
         Push("output", MAX_OUTPUT, string.format("----- 会话开始（%s）-----", kind), MAX_OUT_LEN)
-        CreateMinimapButton()
-        if C_Timer and C_Timer.After then C_Timer.After(0.3, CreateMinimapButton) end
+        if not SetupLDBIcon() then CreateMinimapButton() end
+        if C_Timer and C_Timer.After then C_Timer.After(0.3, function()
+            if not SetupLDBIcon() then CreateMinimapButton() end
+        end) end
         if panel and panel:IsShown() then Refresh() end
     elseif event == "ADDON_LOAD_FAILED" then
         Push("errors", MAX_ERRORS, string.format("ADDON_LOAD_FAILED：%s —— %s", tostring(arg), tostring(arg2)), MAX_ERR_LEN)
     elseif event == "PLAYER_LOGIN" then
         InstallHooks()
-        CreateMinimapButton()
-        if C_Timer and C_Timer.After then C_Timer.After(0.3, CreateMinimapButton) end
+        if not SetupLDBIcon() then CreateMinimapButton() end
+        if C_Timer and C_Timer.After then C_Timer.After(0.3, function()
+            if not SetupLDBIcon() then CreateMinimapButton() end
+        end) end
         if panel and panel:IsShown() then Refresh() end
     end
 end)

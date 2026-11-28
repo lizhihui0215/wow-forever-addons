@@ -6,6 +6,8 @@
 
 ### 修复
 
+- **AddonDebugBoard：真正的根因（toc 引用不存在的库，插件整个加载失败）** —— 客户端那份 `.toc` 里列了 `Libs\LibStub\LibStub.lua`、`Libs\CallbackHandler-1.0\...`、`Libs\LibDataBroker-1.1\...`、`Libs\LibDBIcon-1.0\...` 四行，但目录里从来没有 `Libs`。toc 里列的文件缺一个，整个 addon 加载失败：一行 lua 都不执行，所以存档落成 `AddonDebugBoardDB = nil`、`/adb` 是未知命令、小地图没有按钮，而且 BugGrabber 也抓不到（加载期失败不进错误钩子）。现已补齐这 4 个库（从 PallyPower 内置版复制，40 KB）并真正用起来。
+- **AddonDebugBoard：小地图按钮改为标准 LibDBIcon 按钮** —— 不再自绘：注册 LibDataBroker 数据源（`AddonDebugBoard`，icon 指向自带 TGA），用 `LibDBIcon-1.0` 注册到小地图，与 PallyPower / SilverDragon / Details 那套完全一致（同款圆环边框、位置与收纳状态存 `DB.minimap`）。MBB 会把它当同类收进图标盒。`/adb btn` 改为刷新 LibDBIcon 按钮并可指定角度；自绘按钮保留为 LibDBIcon 不可用时的兜底。
 - **AddonDebugBoard：小地图按钮不出现、插件静默不初始化** —— 根因是初始化只挂在 `ADDON_LOADED` 且判 `arg == ADDON`。本服客户端启动时若没把插件名按目录名传入（另有运行中新增目录 `/reload` 根本不重新扫描），`InitDB`、`InstallHooks`、`CreateMinimapButton` 三处会一起跳过，表现为 SavedVariables 落成 `AddonDebugBoardDB = nil`、`/adb` 打不开面板、小地图没有按钮。改为：文件顶层直接 `InitDB()`（SV 在 lua 执行前已就绪，不依赖事件名）；`ADDON_LOADED`、`PLAYER_LOGIN`、`PLAYER_ENTERING_WORLD` 三处都补 `InstallHooks()`（自带 `hooksInstalled` 幂等）；按钮在 `PLAYER_LOGIN` 与 `PLAYER_ENTERING_WORLD` 各建一次，并用 `C_Timer.After(0.3)` 兜底重试。
 - **AddonDebugBoard：按钮定位与可观测性** —— `PlaceMinimapButton` 在 `DB` 为 nil 时读 `DB.minimapAngle` 会报错，改为 `InitDB()` 兜底 + `(DB and DB.minimapAngle) or 200`；拖动回调同理。新增 `/adb btn` 强制重建，回报角度与左下角坐标；按钮创建成功时向输出页写一条 `[按钮] 已创建 角度/位置/图标`，`/adb report` 里能直接核对是否建起来。
 - **AddonDebugBoard：图标辨识度** —— 原 64×64 TGA 实测只有一块纯黄，三条日志线与右上红点在缩放后完全看不出。重画为深蓝圆底 + 亮黄感叹号 + 右上红点（`Media/icon.tga`，32bit RGBA TGA），在小地图黄边里也能一眼认出。

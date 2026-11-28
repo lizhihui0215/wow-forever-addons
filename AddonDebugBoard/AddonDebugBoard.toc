@@ -8,4 +8,10 @@
 ## X-Category: Utility
 ## OptionalDeps: MyCNLocale, EA2GIBridge, GI_BaganatorCompat, AHProfitExport, EA_ShiftTotal, SharpieSpecArrows, SharpieOffspecToast
 ## SavedVariables: AddonDebugBoardDB
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+
 AddonDebugBoard.lua

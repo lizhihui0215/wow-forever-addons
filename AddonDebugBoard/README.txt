@@ -3,7 +3,7 @@ AddonDebugBoard —— 自建插件调试台
 
 做什么
 ------
-小地图圈外多一个按钮（深蓝圆 + 黄色感叹号，右上角红点=有新错误），点一下弹出一个调试面板，分 5 页：
+小地图圈上多一个标准小按钮（深蓝圆 + 黄色感叹号，右上角红点=有新错误），走 LibDBIcon 注册，和 PallyPower / SilverDragon / Details 那种一模一样；点一下弹出调试面板，分 5 页：
 
   1. 错误    —— 所有插件运行时报错（走 seterrorhandler，不需要开 scriptErrors）
   2. 输出    —— 自建模块 print 与 /adb log 记下的调试信息（自动调试模式下才收 print）
@@ -13,9 +13,8 @@ AddonDebugBoard —— 自建插件调试台
 
 怎么用
 ------
-  * 小地图图标：左键打开/关闭面板；按住左键拖动可换位置（存到 SV，下次登录还在）
-  * 看不到按钮时：先确认是**完全退出游戏再启动**（运行中新增的插件目录，/reload 扫不到），
-    再输 /adb btn 强制重建；它会把角度和左下角坐标打在聊天里
+  * 小地图图标：左键打开/关闭面板；位置与收纳状态由 LibDBIcon 管理（存在 SV 的 DB.minimap）
+  * 看不到按钮时：先点一下 MBB 的图标盒（它可能把按钮收进去了）；再输 /adb btn 刷新，会回报当前位置
   * 图标右上角出现红点 = 有新的未看错误，打开面板后清零
   * 面板内：点「复制」= 全选当前页文本，按 Cmd+C（Windows Ctrl+C）复制
   * 「生成报告」= 直接跳到报告页并全选
@@ -41,7 +40,7 @@ AddonDebugBoard —— 自建插件调试台
   /adb chat on|off     只切聊天采集（细粒度，等同自动调试的一部分）
   /adb print on|off    只切 print 采集
   /adb log 文字        手动记一条到输出页（附调用点堆栈）
-  /adb btn             强制重建小地图按钮（位置飘了/被挡住时用，会回报角度和坐标）
+  /adb btn             强制重建小地图按钮（默认放右下 300°，也可 /adb btn 200 指定角度）
   /dbgboard            等价于 /adb
 
 实现要点
@@ -67,7 +66,7 @@ AddonDebugBoard —— 自建插件调试台
       paused = false,
       captureAllChat = false,
       newErrors = 0,          -- 红点计数
-      minimapAngle = 200,     -- 小地图按钮角度
+      minimapAngle = 300,     -- 小地图按钮角度（300°=右下，左下 200° 会被动作条/团队框盖住）
   }
 
 分组与补充能力（2026-11-28 加强）
