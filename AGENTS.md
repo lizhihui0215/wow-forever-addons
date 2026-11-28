@@ -65,4 +65,4 @@ cd /Users/lizhihui/Workspace/WOW
   `GetBestOwnedGear`/`EvaluateUpgrade`），不改任何原文件；副天赋基线必须用
   `MSC.GetBestOwnedGear`，不能用身上穿的装备。
 - 蓝卡做在独立模块里，绿卡仍在主插件 `LootToast.lua` 原版；两者互斥规则见该模块 README。
-- 自建模块在 `pcall` 失败分支里要上报，别静默吞：`if AddonDebugBoardLog then AddonDebugBoardLog("模块名", tostring(err)) end`。调试台靠这个补上被 pcall 吞掉的错误。
+- 自建模块在 `pcall` 失败分支里要上报，别静默吞：`if AddonDebugBoardLog then AddonDebugBoardLog("模块名", tostring(err)) end`。调试台靠这个补上被 pcall 吞掉的错误。目前已接：`EA2GIBridge`、`GI_BaganatorCompat`、`EA_ShiftTotal`、`SharpieSpecArrows`、`SharpieOffspecToast`；其余模块出问题时按需补。

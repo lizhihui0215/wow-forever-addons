@@ -291,8 +291,11 @@ local function TryJudge(link, tries, slow)
                 print(string.format("|cff66ccff[副天赋提示]|r %s → %s%s", link, tostring(r.pct and string.format("%.1f%%", r.pct) or "空槽"), r.tag or ""))
             end
         end)
-        if not ok and DB.Verbose then
-            print("|cffff5555[副天赋提示] 判定失败：" .. tostring(err) .. "|r")
+        if not ok then
+            if _G.AddonDebugBoardLog then pcall(_G.AddonDebugBoardLog, "SharpieOffspecToast", err) end
+            if DB.Verbose then
+                print("|cffff5555[副天赋提示] 判定失败：" .. tostring(err) .. "|r")
+            end
         end
     end)
 end

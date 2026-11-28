@@ -1012,6 +1012,7 @@ local function DumpLines()
 end
 
 local function ShowDump(text)
+    if _G.AddonDebugBoardLog then pcall(_G.AddonDebugBoardLog, "SharpieSpecArrows", text) end
     -- BugSack's scroll text is a multi-line EditBox: select all, copy with Cmd/Ctrl+C
     local ok = false
     if _G.BugSack and _G.BugSack.OpenSack then

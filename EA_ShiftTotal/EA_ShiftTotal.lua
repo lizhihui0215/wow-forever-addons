@@ -760,6 +760,7 @@ end
 
 local function Deliver(text, useBugSack)
     if DB then DB.LastReport = text end
+    if _G.AddonDebugBoardLog then pcall(_G.AddonDebugBoardLog, "EA_ShiftTotal", text) end
     if useBugSack and ShowInBugSack(text) then
         print("|cff33ff99[EAT]|r 诊断已写入 BugSack 面板。")
         return

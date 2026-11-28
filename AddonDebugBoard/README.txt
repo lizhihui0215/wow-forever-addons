@@ -81,3 +81,18 @@ AddonDebugBoard —— 自建插件调试台
   * 客户端 C 层崩溃、掉线、显卡/输入法异常、taint 报错
   * 本插件自己的 Lua 文件加载阶段（ADDON_LOADED 之前）发生的错误
   * 若别的插件也 seterrorhandler 并覆盖了我们，之后的错误会被它抢走（可用 BugSack 导入补）
+
+自研模块的接入现状（2026-11-28）
+------------------------------
+  输出层：调试台包装了全局 print，所有自研模块的 print 都会被收进「输出」页，
+          不再依赖方括号标记（不想要时 /adb print off）
+  诊断层：以下模块的「诊断/报告」出口已转发到调试台（它们原本写给 BugSack）：
+          EA2GIBridge   /eagib bug  ·  DeliverReport
+          GI_BaganatorCompat  /gibc bug  ·  Deliver
+          EA_ShiftTotal  /eat bug  ·  Deliver
+          SharpieSpecArrows  /sgjarrows copy  ·  ShowDump
+          SharpieOffspecToast  拾取判定 pcall 失败
+          AHProfitExport  走 print
+          MyCNLocale × 10  纯词表，无运行期输出，无上报需求
+  错误层：各模块里大量 pcall 的「静默 return 分支」仍看不到（全仓 127 处）。
+          这部分只能按模块逐步埋，出问题时就近补那一个模块，不做批量改。

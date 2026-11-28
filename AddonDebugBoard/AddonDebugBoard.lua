@@ -38,6 +38,7 @@ local function InitDB()
     if type(DB.output) ~= "table" then DB.output = {} end
     if DB.paused == nil then DB.paused = false end
     if DB.captureAllChat == nil then DB.captureAllChat = false end
+    if DB.capturePrint == nil then DB.capturePrint = true end
     if DB.newErrors == nil then DB.newErrors = 0 end
     if DB.minimapAngle == nil then DB.minimapAngle = 200 end
 end
@@ -101,6 +102,29 @@ local function ShouldCapture(msg)
     return false
 end
 
+-- 包装全局 print：自研模块哪怕没带 [tag] 也能被收进来
+local function InstallPrintHook()
+    local orig = _G.print
+    if type(orig) ~= "function" then return end
+    _G.print = function(...)
+        if DB and DB.capturePrint ~= false then
+            local okCol, text = pcall(function(...)
+                local n = select("#", ...)
+                local parts = {}
+                for i = 1, n do
+                    local v = select(i, ...)
+                    if v ~= nil then parts[#parts + 1] = tostring(v) end
+                end
+                return table.concat(parts, " ")
+            end, ...)
+            if okCol and text and text ~= "" and not text:find("[DebugBoard]", 1, true) then
+                pcall(Push, "output", MAX_OUTPUT, text, MAX_OUT_LEN)
+            end
+        end
+        return orig(...)
+    end
+end
+
 local hooksInstalled = false
 local function InstallHooks()
     if hooksInstalled then return end
@@ -130,6 +154,8 @@ local function InstallHooks()
             return orig(self, msg, ...)
         end
     end
+
+    InstallPrintHook()
 end
 
 -- -------------------------------------------------------------
@@ -428,6 +454,7 @@ function Refresh()
     local extra = ""
     if DB.paused then extra = " · 记录已暂停" end
     if DB.captureAllChat then extra = extra .. " · 全量聊天开" end
+    if DB.capturePrint == false then extra = extra .. " · print采集关" end
     statusText:SetText(string.format("错误 %d · 输出 %d%s", #DB.errors, #DB.output, extra))
     if UpdateTabs then UpdateTabs() end
 end
@@ -744,6 +771,12 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         else DB.captureAllChat = not DB.captureAllChat end
         print("|cff33ff99[DebugBoard]|r 全量聊天采集：" .. (DB.captureAllChat and "开" or "关"))
         if panel and panel:IsShown() then Refresh() end
+    elseif cmd == "print" then
+        local v = (rest or ""):lower()
+        if v == "on" then DB.capturePrint = true
+        elseif v == "off" then DB.capturePrint = false
+        else DB.capturePrint = not DB.capturePrint end
+        print("|cff33ff99[DebugBoard]|r print 采集：" .. (DB.capturePrint and "开" or "关"))
     elseif cmd == "log" then
         if rest and rest ~= "" then
             Push("output", MAX_OUTPUT, "[手动] " .. rest, MAX_OUT_LEN)
@@ -759,7 +792,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         if editBox.HighlightText then editBox:HighlightText() end
         print("|cff33ff99[DebugBoard]|r 报告已生成并全选，Cmd+C 复制")
     else
-        print("|cff33ff99[DebugBoard]|r /adb 打开 · /adb clear 清空 · /adb chat on|off 全量聊天 · /adb log 文字 · /adb report 生成报告")
+        print("|cff33ff99[DebugBoard]|r /adb 打开 · /adb clear 清空 · /adb chat on|off 全量聊天 · /adb print on|off 采集 print · /adb log 文字 · /adb report 生成报告")
     end
 end
 
@@ -793,5 +826,5 @@ end)
 _G.AddonDebugBoardLog = function(tag, msg)
     if not DB then pcall(InitDB) end
     if not DB then return end
-    pcall(Push, "output", MAX_OUTPUT, string.format("[%s] %s", tostring(tag or "Log"), tostring(msg)), MAX_OUT_LEN)
+    pcall(Push, "output", MAX_OUTPUT, string.format("[%s] %s", tostring(tag or "Log"), tostring(msg)), 900)
 end

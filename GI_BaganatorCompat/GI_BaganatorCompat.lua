@@ -338,6 +338,7 @@ local function ShowInBugSack(text)
 end
 
 local function Deliver(text)
+    if _G.AddonDebugBoardLog then pcall(_G.AddonDebugBoardLog, "GI_BaganatorCompat", text) end
     if ShowInBugSack(text) then
         print(TAG .. " 诊断已写入 BugSack 面板，可整段复制。")
     else
