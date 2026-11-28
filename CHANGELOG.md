@@ -6,7 +6,8 @@
 
 ### 新增
 
-- **AGENTS.md / verify-sync.sh** —— 仓库协作约定文件（硬规则、树状结构、双向同步流程）与一致性校验脚本：对 15 个模块逐个 `diff -r`，过滤 `.DS_Store`，有差异返回 1 并列出明细。
+- **SharpieOffspecToast 1.0.0** —— 把此前被回滚的「副天赋升级件」蓝框提示做成独立子插件：拾取/收到/制造的可装备物品，若对**另一套天赋**（双天赋）也是提升（默认 ≥3%），弹一张蓝框卡（`SetBackdropBorderColor(0.25,0.62,1,0.9)`），百分比后跟天赋名；卡片只提示，左键/右键都只关闭，绝不自动装备。评分全部走主插件现有接口（`HasDualSpec`/`WithSpecGroup`/`GetWeightsForGroup`/`GetComparisonSlot`/`EvaluateUpgrade`），副天赋基线用 `MSC.GetBestOwnedGear`（不是身上穿的），与主插件 tooltip 的「副天赋」行口径一致。当前天赋也是提升时让位给原版绿卡；`SGJ_Settings.ShowLootToast = false` 时自动接管避免盲区。命令 `/sot`（`on/off`、`threshold N`、`test`、`debug`）。零改动第三方文件，树状部署为 `SharpiesGearJudge/SharpieOffspecToast` + 一级软链。
+- **AGENTS.md / verify-sync.sh** —— 仓库协作约定文件（硬规则、树状结构、双向同步流程）与一致性校验脚本：对 16 个模块逐个 `diff -r`，过滤 `.DS_Store`，有差异返回 1 并列出明细。
 - **install.sh / sync.sh** —— 一键部署与反向同步脚本。`install.sh` 备份同名目录后把仓库部署到 `AddOns`，自动处理 `EA_ShiftTotal`、`SharpieSpecArrows` 的树状软链，支持 `--dry-run`、`--game`、`--uninstall`、`--no-backup`；`sync.sh` 把客户端最新文件覆盖回仓库并自动 commit + push，支持 `--check`、`--no-push`、`-m`。
 - **GI_BaganatorCompat 1.0.0** —— 独立兼容层，把 GearInsight 的「清背包 / 卖垃圾」按钮挂到任意皮肤的 Baganator 背包窗口。按帧名通配匹配 `Baganator_(Single|Category)ViewBackpackViewFrame*`，复用 `BagButtons.Attach`，事件触发 + 3 秒兜底补扫，命令 `/gibc`。未改动 GearInsight 与 Baganator 原文件。
 - **MyCNLocale_DetailsPlugins、MyCNLocale_SGJ、MyCNLocale_SilverDragon** —— 汉化子模块补齐：Details 扩展模块、Sharpie 的 525 条中文词条、SilverDragon 全菜单。
@@ -34,7 +35,7 @@
 
 - **EasyMarksForever** —— 恢复英文原版 `.toc` 与 `.lua`（此前有 51 行中文直接写在原文件里）。汉化改由 `MyCNLocale_EasyMarks` 在运行时接管，标题与三个按键绑定名照旧中文，界面无变化。现状备份在 `~/Documents/WoW插件备份/2026-11-28-113649-回滚EasyMarks/`，恢复后与原版逐文件一致。
 - **SharpiesGearJudge** —— 从 GitHub 官方 Release `v3.8.1` 取原包，恢复三个被改文件：`Interface.lua`（4963 → 4550 行，去掉自加的 `MSC.PickArrowTexture` 与 `/sgjbag`）、`Judge.lua`（1582 → 1573 行，去掉 tooltip 双箭头/百分比）、`LootToast.lua`（231 → 193 行，去掉副天赋拾取卡）。其余文件与官方包逐字节一致，自建模块 `SharpieSpecArrows` 及一级软链原样保留。替换前备份整包在 `~/Documents/WoW插件备份/2026-11-28-114114-回滚Sharpie/`。
-- **功能影响**：回滚后 `SharpieSpecArrows` 检测不到 `MSC.PickArrowTexture`，会自动接管背包角标、roll 框与 tooltip 的三系提升行；唯一丢失的是拾取时的「副天赋升级件」蓝框卡，需要的话另做独立模块。
+- **功能影响**：回滚后 `SharpieSpecArrows` 检测不到 `MSC.PickArrowTexture`，会自动接管背包角标、roll 框与 tooltip 的三系提升行；拾取时的「副天赋升级件」蓝框卡已由独立模块 `SharpieOffspecToast` 接管（见上）。
 - **遗留**：`SharpieSpecArrows` 仍保留在主插件目录内（树状结构），官方整包升级时先把该目录移出，升级后再放回。
 
 ## 2026-11-27

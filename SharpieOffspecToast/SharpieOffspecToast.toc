@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: |cff00ccffSharpie 副天赋拾取提示|r
+## Title-zhCN: |cff00ccffSharpie 副天赋拾取提示|r
+## Notes: Shows a blue alert when a looted item is also an upgrade for your other dual-spec talents. Never auto-equips. Standalone sub-addon; does not modify SharpiesGearJudge.
+## Notes-zhCN: 拾取装备时，若这件装备对另一套（双天赋的副天赋）也是提升，弹一张蓝框卡提示，只提示不会自动装备。独立子插件，不改动 SharpiesGearJudge 原文件。
+## Author: 自建
+## Version: 1.0.0
+## X-Category: Inventory
+## Dependencies: SharpiesGearJudge
+## RequiredDeps: SharpiesGearJudge
+## SavedVariables: SharpieOffspecToastDB
+SharpieOffspecToast.lua

@@ -17,6 +17,7 @@ WOW/
 ├── GI_BaganatorCompat/        # GI 清背包按钮 · Baganator 兼容层
 ├── EA_ShiftTotal/             # EasyAuction 括号总价（真身，实际放 EasyAuction/ 下）
 ├── SharpieSpecArrows/         # Sharpie 三系箭头（真身，实际放 SharpiesGearJudge/ 下）
+├── SharpieOffspecToast/       # 副天赋拾取蓝框提示（真身，实际放 SharpiesGearJudge/ 下）
 ├── MyCNLocale/                # 汉化框架总控
 ├── MyCNLocale_BuyEmAll/       # 汉化 · 批量购买助手
 ├── MyCNLocale_Details/        # 汉化 · Details 词条补全
@@ -73,12 +74,17 @@ ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 # SharpieSpecArrows：真身放进 SharpiesGearJudge，再建一级软链
 mv SharpieSpecArrows SharpiesGearJudge/SharpieSpecArrows
 ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
+
+# SharpieOffspecToast：同上，真身放进 SharpiesGearJudge
+mv SharpieOffspecToast SharpiesGearJudge/SharpieOffspecToast
+ln -sfn SharpiesGearJudge/SharpieOffspecToast SharpieOffspecToast
 ```
 
 4. 启动游戏，在插件列表里勾选本次新增的条目。首次进游戏后：
    - `/eagib status` —— 确认 EasyAuction 与 GearInsight 两边就绪
    - `/ahprofit` —— 导出专业利润，之后 `/reload` 存盘
    - `/sgjarrows` —— 查看三系箭头状态
+   - `/sot` —— 查看副天赋拾取提示状态（`/sot test` 可弹一张演示卡）
 
 ## 插件清单
 
@@ -89,6 +95,7 @@ ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
 | `GI_BaganatorCompat` | 1.0.0 | 把 GearInsight 的「清背包 / 卖垃圾」按钮挂到任意皮肤的 Baganator 背包窗口 | `/gibc` | GearInsight_Forever、Baganator |
 | `EA_ShiftTotal` | 3.2 | 悬停 EasyAuction 物品时，在「卖店价」「拍卖价（税后）」右侧括号显示背包总价 | `/eat`、`/eat bug`、`/eat test` | EasyAuction |
 | `SharpieSpecArrows` | 1.0.0 | 给 Sharpie's Gear Judge 加三系提升箭头（惩戒绿 / 神圣蓝 / 防护橙），覆盖背包角标、roll 框、tooltip | `/sgjarrows` | SharpiesGearJudge |
+| `SharpieOffspecToast` | 1.0.0 | 拾取到对副天赋也是提升的装备时弹蓝框卡提示，只提示不装备；绿卡已弹时不重复 | `/sot`、`/sot on/off`、`/sot threshold 3`、`/sot test` | SharpiesGearJudge |
 | `MyCNLocale` | 1.0.0 | 汉化框架总控：运行时翻译 UI 文本 | — | — |
 | `MyCNLocale_BuyEmAll` | 1.0.0 | 汉化「批量购买助手」窗口与二次确认弹窗 | — | MyCNLocale |
 | `MyCNLocale_Details` | 1.0.0 | 补全 Details! 中文语言包缺失的 18 条词条 | — | MyCNLocale |
@@ -105,7 +112,7 @@ ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
 - **EasyAuction** —— `EA_ShiftTotal`、`EA2GIBridge`、`AHProfitExport` 的必要前置
 - **GearInsight_Forever** —— `EA2GIBridge`、`GI_BaganatorCompat` 的必要前置
 - **Baganator** —— `GI_BaganatorCompat` 使用
-- **SharpiesGearJudge** —— `SharpieSpecArrows` 的必要前置
+- **SharpiesGearJudge** —— `SharpieSpecArrows`、`SharpieOffspecToast` 的必要前置
 - 汉化对应插件：BuyEmAllForeverFix、Details、EasyMarksForever、GSE、ItemRackForever、MinimapButtonButton、SilverDragon
 
 以上请从 CurseForge 或新手盒子获取。第三方插件的版权归各原作者所有，本仓库不含任何第三方原文件。
@@ -123,15 +130,16 @@ cd /Users/lizhihui/Workspace/WOW
 - 以**客户端里的文件**为准：`sync.sh` 把 `AddOns` 里的最新版本覆盖回仓库，自动处理两个嵌套真身的路径
 - 无变化会跳过提交；不想推送加 `--no-push`，自定义提交信息加 `-m "..."`
 - 反过来在仓库里改完，用 `./install.sh` 部署回客户端
-- 两边拉完跑 `./verify-sync.sh` 校验：15 个模块逐个 `diff`，返回非 0 表示仍有差异，必须拉平才算完成
+- 两边拉完跑 `./verify-sync.sh` 校验：16 个模块逐个 `diff`，返回非 0 表示仍有差异，必须拉平才算完成
 
 ## 卸载
 
 ```bash
 cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
 rm -rf AHProfitExport EA2GIBridge GI_BaganatorCompat MyCNLocale MyCNLocale_* \
-       EA_ShiftTotal SharpieSpecArrows EasyAuction/EA_ShiftTotal \
-       SharpiesGearJudge/SharpieSpecArrows
+       EA_ShiftTotal SharpieSpecArrows SharpieOffspecToast \
+       EasyAuction/EA_ShiftTotal \
+       SharpiesGearJudge/SharpieSpecArrows SharpiesGearJudge/SharpieOffspecToast
 ```
 
 删掉软链与真身后，游戏内不会再加载这些模块；对应的 `WTF/Account/<账号>/SavedVariables/` 存档可保留，重新安装即恢复配置。

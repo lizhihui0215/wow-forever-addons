@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 校验仓库与客户端里的 15 个自建插件是否一致
+# 校验仓库与客户端里的 16 个自建插件是否一致
 # 有差异时返回 1，并在末尾给出差异文件清单
 set -euo pipefail
 
@@ -16,6 +16,7 @@ SIMPLE_ADDONS=(
 NESTED_ADDONS=(
   "EasyAuction:EA_ShiftTotal"
   "SharpiesGearJudge:SharpieSpecArrows"
+  "SharpiesGearJudge:SharpieOffspecToast"
 )
 
 usage() { echo "用法: ./verify-sync.sh [--game <路径>]"; }

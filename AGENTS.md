@@ -16,10 +16,11 @@
 2. **不碰 `WTF` 存档**，不删任何未备份的目录。
 3. 每次改动都要更新 `CHANGELOG.md`（按日期，用 Added / Changed / Fixed / Removed 分类）。
 4. 提交信息用中文，写清模块名与做了什么。
-5. 两个子插件必须保持树状结构：真身在父插件目录，`AddOns` 一级放相对软链
+5. 子插件必须保持树状结构：真身在父插件目录，`AddOns` 一级放相对软链
    （客户端只扫一级目录）：
    - `EasyAuction/EA_ShiftTotal` + `AddOns/EA_ShiftTotal`
    - `SharpiesGearJudge/SharpieSpecArrows` + `AddOns/SharpieSpecArrows`
+   - `SharpiesGearJudge/SharpieOffspecToast` + `AddOns/SharpieOffspecToast`
 
 ## 双向同步（每次改完必做）
 
@@ -56,5 +57,10 @@ cd /Users/lizhihui/Workspace/WOW
 
 - 汉化统一走 `MyCNLocale` 系列，不要在第三方插件里写中文
 - `EA2GIBridge` 的桶键固定为 `forever-<阵营>`，不要改回服务器名
-- `SharpieSpecArrows` 依赖 `SharpiesGearJudge` 的 `MSC.PickArrowTexture`；若要回滚主插件，
-  `Judge.lua` 与 `Interface.lua` 必须一起回滚，否则 tooltip 双箭头失效
+- `SharpieSpecArrows` 兼容两种主插件：有 `MSC.PickArrowTexture` 时主插件自己画 tooltip 箭头，
+  它只画背包/roll 角标；没有时（含官方 3.8.1 原版）由它自己接管 tooltip 箭头。回滚主插件不需要
+  连带改动它。
+- `SharpieOffspecToast` 只读取主插件接口（`WithSpecGroup`/`GetWeightsForGroup`/
+  `GetBestOwnedGear`/`EvaluateUpgrade`），不改任何原文件；副天赋基线必须用
+  `MSC.GetBestOwnedGear`，不能用身上穿的装备。
+- 蓝卡做在独立模块里，绿卡仍在主插件 `LootToast.lua` 原版；两者互斥规则见该模块 README。

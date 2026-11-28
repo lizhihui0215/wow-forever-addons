@@ -30,6 +30,7 @@ SIMPLE_ADDONS=(
 NESTED_ADDONS=(
   "EasyAuction:EA_ShiftTotal"
   "SharpiesGearJudge:SharpieSpecArrows"
+  "SharpiesGearJudge:SharpieOffspecToast"
 )
 
 usage() {
@@ -156,8 +157,8 @@ if [ "$MODE" = "install" ]; then
   done
 
   head2 "完成"
-  log "重启客户端后，在插件列表确认：EA_ShiftTotal、SharpieSpecArrows、MyCNLocale"
-  log "首次进游戏可检查：/eagib status、/sgjarrows、/ahprofit"
+  log "重启客户端后，在插件列表确认：EA_ShiftTotal、SharpieSpecArrows、SharpieOffspecToast、MyCNLocale"
+  log "首次进游戏可检查：/eagib status、/sgjarrows、/sot、/ahprofit"
 
 elif [ "$MODE" = "uninstall" ]; then
   head2 "移除普通插件"

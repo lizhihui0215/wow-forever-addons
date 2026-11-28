@@ -16,7 +16,7 @@ file is modified, so upstream updates never overwrite these changes.
 /Applications/World of Warcraft/_forever_/Interface/AddOns/
 ```
 
-3. Two sub-addons live under their parent addon and are loaded through a top-level symlink:
+3. Three sub-addons live under their parent addon and are loaded through a top-level symlink:
 
 ```bash
 cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
@@ -25,6 +25,9 @@ ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 
 mv SharpieSpecArrows SharpiesGearJudge/SharpieSpecArrows
 ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
+
+mv SharpieOffspecToast SharpiesGearJudge/SharpieOffspecToast
+ln -sfn SharpiesGearJudge/SharpieOffspecToast SharpieOffspecToast
 ```
 
 4. Start the game and enable the new entries in the addon list.
@@ -38,6 +41,7 @@ ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
 | `GI_BaganatorCompat` | 1.0.0 | Mount GearInsight's bag-cleanup / sell-junk buttons onto Baganator of any skin | `/gibc` |
 | `EA_ShiftTotal` | 3.2 | Show stack total in brackets after the vendor and post-tax auction price lines | `/eat`, `/eat bug`, `/eat test` |
 | `SharpieSpecArrows` | 1.0.0 | Three-spec upgrade arrows for Sharpie's Gear Judge (bags, loot rolls, tooltips) | `/sgjarrows` |
+| `SharpieOffspecToast` | 1.0.0 | Blue alert when a looted item is also an upgrade for your other dual-spec talents; never auto-equips, yields to the original green toast | `/sot`, `/sot on/off`, `/sot threshold 3`, `/sot test` |
 | `MyCNLocale` + 9 sub-modules | 1.0.0 | Runtime Chinese localization hub (BuyEmAll, Details, DetailsPlugins, EasyMarks, GSE, ItemRack, MBB, SGJ, SilverDragon) | — |
 
 ## Notes

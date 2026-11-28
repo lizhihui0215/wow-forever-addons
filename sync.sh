@@ -29,6 +29,7 @@ SIMPLE_ADDONS=(
 NESTED_ADDONS=(
   "EasyAuction:EA_ShiftTotal"
   "SharpiesGearJudge:SharpieSpecArrows"
+  "SharpiesGearJudge:SharpieOffspecToast"
 )
 
 usage() {
@@ -36,7 +37,7 @@ usage() {
 用法: ./sync.sh [选项]
 
 默认行为:
-  把游戏 AddOns 里这 15 个模块的最新文件覆盖回仓库，
+  把游戏 AddOns 里这 16 个模块的最新文件覆盖回仓库，
   然后 git add -A、commit、push（无改动则跳过）。
 
 选项:
