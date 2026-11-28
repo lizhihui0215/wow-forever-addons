@@ -911,6 +911,15 @@ local function SetupOptionsPanel()
     p.name = "自建插件调试台"
     p:Hide()
 
+    local bg = p:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.05, 0.05, 0.07, 0.92)
+
+    local borderT = p:CreateTexture(nil, "BORDER")
+    borderT:SetPoint("TOPLEFT", -4, 4)
+    borderT:SetPoint("BOTTOMRIGHT", 4, -4)
+    borderT:SetColorTexture(0.6, 0.5, 0.25, 0.9)
+
     local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
     title:SetText("自建插件统一调试台")
@@ -1032,6 +1041,17 @@ local function SetupOptionsPanel()
     note:SetJustifyH("LEFT")
     note:SetText("命令行等价：/adb 打开 · /adb btn [角度] 重建按钮 · /adb bs on|off 推送 BugSack · /adb report 生成报告")
 
+    if type(UISpecialFrames) == "table" then
+        local found = false
+        for i = 1, #UISpecialFrames do
+            if UISpecialFrames[i] == "AddonDebugBoardOptionsPanel" then found = true break end
+        end
+        if not found then table.insert(UISpecialFrames, "AddonDebugBoardOptionsPanel") end
+    end
+
+    local closeBtn = CreateFrame("Button", nil, p, "UIPanelCloseButton")
+    closeBtn:SetPoint("TOPRIGHT", -6, -6)
+
     local function RefreshOptions()
         for i = 1, #refreshers do refreshers[i]() end
         angValue:SetText(string.format("%d°", math.floor(DB.minimapAngle or 300)))
@@ -1039,24 +1059,40 @@ local function SetupOptionsPanel()
     p.refresh = RefreshOptions
     p:SetScript("OnShow", RefreshOptions)
 
-    -- 注册进「界面设置 → 插件」列表（新客户端用 Settings，老客户端退回 InterfaceOptions）
+    -- 注册进「界面设置 → 插件」列表：本私服基于老架构，InterfaceOptions_AddCategory 才是那张列表的入口
     local registered = false
-    if Settings and Settings.RegisterCanvasLayoutCategory then
+    if type(InterfaceOptions_AddCategory) == "function" then
+        local ok = pcall(InterfaceOptions_AddCategory, p)
+        if ok then registered = true end
+    end
+    if not registered and Settings and Settings.RegisterCanvasLayoutCategory then
         local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, p, "自建插件调试台")
         if ok and cat then
             pcall(Settings.RegisterAddOnCategory, cat)
             registered = true
         end
     end
-    if not registered and InterfaceOptions_AddCategory then
-        local ok = pcall(InterfaceOptions_AddCategory, p)
-        registered = ok
-    end
 
     optionsPanel = p
+    p.isRegistered = registered
     Push("output", MAX_OUTPUT, string.format("[设置页] 已在「界面→插件」注册：%s",
-        registered and "是" or "失败（用 /adb 命令）"), MAX_OUT_LEN)
+        registered and "是" or "否（用 /adb cfg 直接打开）"), MAX_OUT_LEN)
     if registered then pcall(RefreshOptions) end
+end
+
+-- 打开设置页：能走系统列表就走，走不了就直接把面板弹出来
+local function OpenOptionsPanel()
+    if not optionsPanel then SetupOptionsPanel() end
+    if not optionsPanel then return false end
+    -- 最可靠：直接弹独立窗口（不依赖系统列表是否收录我们）
+    optionsPanel:SetParent(UIParent)
+    optionsPanel:ClearAllPoints()
+    optionsPanel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    optionsPanel:SetSize(620, 480)
+    optionsPanel:SetFrameStrata("DIALOG")
+    optionsPanel:Show()
+    if optionsPanel.refresh then optionsPanel.refresh() end
+    return true
 end
 
 -- -------------------------------------------------------------
@@ -1138,6 +1174,12 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
             print("|cff33ff99[DebugBoard]|r 已记录")
         else
             print("用法：/adb log 要记录的文字")
+        end
+    elseif cmd == "cfg" then
+        if OpenOptionsPanel() then
+            print("|cff33ff99[DebugBoard]|r 设置页已打开（含小地图按钮显示/角度/锁定、BugSack 推送）")
+        else
+            print("|cff33ff99[DebugBoard]|r 设置页创建失败")
         end
     elseif cmd == "bs" then
         if rest == "on" then DB.toBugSack = true
