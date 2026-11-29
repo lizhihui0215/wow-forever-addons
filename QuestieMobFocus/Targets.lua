@@ -1,22 +1,176 @@
 local _, addon = ...
 
-function addon.GetTargets(quest)
-    local targets, seen = {}, {}
-    if type(quest.Objectives) ~= "table" then return targets end
-    for _, objective in ipairs(quest.Objectives) do
-        if type(objective) == "table" and not objective.Completed and type(objective.spawnList) == "table" then
-            local sources = {}
-            for _, spawn in pairs(objective.spawnList) do
-                if type(spawn) == "table" and spawn.Hostile == true and type(spawn.Id) == "number" and type(spawn.Name) == "string"
-                    and #spawn.Name > 0 and #spawn.Name <= 160 and not spawn.Name:find("[%c;%[%]]") then
-                    sources[#sources + 1] = spawn
+local function IsTargetName(name)
+    return not (issecretvalue and issecretvalue(name))
+        and type(name) == "string" and #name > 0 and #name <= 160 and not name:find("[%c|;%[%]]")
+end
+
+local function QuestNPCs(group)
+    return type(group) == "table" and type(group.NPC) == "table" and group.NPC or nil
+end
+
+function addon.GetFinisherNPCs(quest)
+    local own = QuestNPCs(quest.Finisher)
+    if own or type(quest.enrichment) ~= "table" then return own end
+    return QuestNPCs(quest.enrichment.Finisher)
+end
+
+local function AddTarget(targets, seen, id, name, spawns, contact, turnIn)
+    local key = id or name
+    if not IsTargetName(name) or seen[key] then return end
+    local namedIndex = seen[name]
+    local index = namedIndex and not targets[namedIndex].Id and namedIndex or #targets + 1
+    targets[index] = {Id = id, Name = name, Spawns = spawns, Contact = contact, TurnIn = turnIn}
+    seen[key], seen[name] = index, index
+end
+
+local function ReadNPC(db, id, blockedSpawns)
+    if type(id) ~= "number" or id <= 0 or type(db) ~= "table" or type(db.GetNPC) ~= "function" then return end
+    local npc = db:GetNPC(id)
+    if type(npc) ~= "table" then return end
+    if blockedSpawns and blockedSpawns[id] then return npc.name end
+    return npc.name, npc.spawns
+end
+
+local function AddSpawnTargets(targets, seen, objective, talkIcon)
+    local sources = {}
+    if type(objective.spawnList) == "table" then
+        for _, spawn in pairs(objective.spawnList) do
+            if type(spawn) == "table" and type(spawn.Id) == "number" and spawn.Id > 0
+                and (type(spawn.Hostile) == "boolean" or spawn.TooltipKey == "m_" .. spawn.Id) and IsTargetName(spawn.Name) then
+                sources[#sources + 1] = spawn
+            end
+        end
+    end
+    table.sort(sources, function(a, b) return a.Id < b.Id end)
+    for _, spawn in ipairs(sources) do
+        local contact = spawn.Hostile ~= true or (talkIcon ~= nil and (spawn.Icon == talkIcon or objective.Icon == talkIcon))
+        AddTarget(targets, seen, spawn.Id, spawn.Name, spawn.Spawns, contact)
+    end
+    return #sources > 0
+end
+
+local contactPatterns = {
+    "^与%s*(.+)%s*交谈$", "^和%s*(.+)%s*交谈$", "^与%s*(.+)%s*对话$", "^和%s*(.+)%s*对话$",
+    "^与%s*(.+)%s*谈话$", "^和%s*(.+)%s*谈话$",
+    "^向%s*(.+)%s*复命$", "^护送%s*(.+)$", "^跟随%s*(.+)$", "^保护%s*(.+)$",
+    "^[Ss]peak to (.+)$", "^[Tt]alk to (.+)$", "^[Ee]scort (.+)$", "^[Ff]ollow (.+)$", "^[Pp]rotect (.+)$",
+}
+
+local function ReadObjectiveLabel(text)
+    if (issecretvalue and issecretvalue(text)) or type(text) ~= "string" then return end
+    local label = text:match("^(.-)%s*:%s*%d+%s*/%s*%d+%s*$")
+        or text:match("^(.-)%s*：%s*%d+%s*/%s*%d+%s*$")
+        or text:match("^%s*%d+%s*/%s*%d+%s+(.+)$")
+        or text:match("^(.-)%s+%d+%s*/%s*%d+%s*$")
+    return (label or text):match("^%s*(.-)%s*$"), label ~= nil
+end
+
+local function ReadContactName(label, counted, objectiveType)
+    if not label then return end
+    for _, pattern in ipairs(contactPatterns) do
+        local name = label:match(pattern)
+        if name then return name:match("^%s*(.-)%s*$") end
+    end
+    if objectiveType == "npc" or objectiveType == "talk" or (counted and label:find("·", 1, true)) then
+        return label
+    end
+    if objectiveType == "monster" and counted then
+        return (label:gsub("^消灭%s*", ""):gsub("^击杀%s*", ""):gsub(" slain$", ""):gsub(" killed$", ""))
+    end
+end
+
+local function MatchContact(ids, label, db, blockedSpawns)
+    if type(ids) ~= "table" then return end
+    for _, id in ipairs(ids) do
+        local name, spawns = ReadNPC(db, id, blockedSpawns)
+        if IsTargetName(name) and label:find(name, 1, true) then return id, name, spawns end
+    end
+end
+
+local function AddContact(targets, seen, objective, detail, db, blockedSpawns, eventSpawns)
+    local label, counted = ReadObjectiveLabel(objective.Description)
+    if not label then return end
+    -- Event rows often lack creature IDs. Reuse a quest participant when the live label names one.
+    local id, name, spawns = MatchContact(QuestNPCs(detail.Starts), label, db, blockedSpawns)
+    if not id then
+        id, name, spawns = MatchContact(QuestNPCs(detail.Finisher), label, db, blockedSpawns)
+    end
+    local previous = detail.preQuestSingle or detail.preQuestGroup
+    if not id and type(previous) == "table" and type(db) == "table" and type(db.QueryQuestSingle) == "function" then
+        for _, questId in ipairs(previous) do
+            if type(questId) == "number" and questId > 0 then
+                local finishedBy = db.QueryQuestSingle(questId, "finishedBy")
+                id, name, spawns = MatchContact(type(finishedBy) == "table" and finishedBy[1], label, db, blockedSpawns)
+                if id then break end
+            end
+        end
+    end
+    if id then
+        AddTarget(targets, seen, id, name, spawns or eventSpawns, true)
+        return
+    end
+    name = ReadContactName(label, counted, objective.Type)
+    if name and not (name:find("[!?:]") or name:find("。", 1, true) or name:find("，", 1, true)
+        or name:find("、", 1, true) or name:find("：", 1, true) or name:find("！", 1, true)
+        or name:find("？", 1, true)) then
+        AddTarget(targets, seen, nil, name, eventSpawns, true)
+    end
+end
+
+function addon.GetTargets(quest, db, talkIcon, blockedSpawns, turnIn)
+    local targets, seen, objectivesByIndex = {}, {}, {}
+    local detail = type(quest.enrichment) == "table" and quest.enrichment or quest
+    if turnIn then
+        for _, id in ipairs(addon.GetFinisherNPCs(quest) or {}) do
+            local name, spawns = ReadNPC(db, id, blockedSpawns)
+            AddTarget(targets, seen, id, name, spawns, true, true)
+        end
+        return targets
+    end
+    if quest.objectivesLoaded == false then return targets end
+    if detail == quest and not quest.ObjectiveData and type(quest.Id) == "number"
+        and type(db) == "table" and type(db.GetQuest) == "function" then
+        local entry = db.GetQuest(quest.Id)
+        if type(entry) == "table" then detail = entry end
+    end
+    local metadata = detail.ObjectiveData
+    for index, objective in ipairs(type(quest.Objectives) == "table" and quest.Objectives or {}) do
+        if type(objective) == "table" then
+            local nativeIndex = objective.NativeIndex or index
+            objectivesByIndex[nativeIndex] = objective
+            if not objective.Completed and not AddSpawnTargets(targets, seen, objective, talkIcon) then
+                local data = type(metadata) == "table" and metadata[nativeIndex]
+                local kind = type(data) == "table" and data.Type or objective.Type
+                if kind == "monster" or kind == "npc" or kind == "talk" or kind == "killcredit" then
+                    local ids = type(data) == "table" and data.IdList
+                    if type(ids) ~= "table" then ids = {objective.Id or (type(data) == "table" and data.Id)} end
+                    local hasNPC
+                    for _, id in ipairs(ids) do
+                        local name, spawns = ReadNPC(db, id, blockedSpawns)
+                        if IsTargetName(name) then
+                            hasNPC = true
+                            AddTarget(targets, seen, id, name, spawns, kind == "npc" or kind == "talk")
+                        end
+                    end
+                    if not hasNPC and kind ~= "killcredit" then
+                        AddContact(targets, seen, objective, detail, db, blockedSpawns)
+                    end
+                elseif kind == "event" or kind == "log" then
+                    local eventSpawns = kind == "event" and type(detail.triggerEnd) == "table" and detail.triggerEnd[2] or nil
+                    AddContact(targets, seen, objective, detail, db, blockedSpawns, eventSpawns)
                 end
             end
-            table.sort(sources, function(a, b) return a.Id < b.Id end)
-            for _, spawn in ipairs(sources) do
-                if not seen[spawn.Id] then
-                    seen[spawn.Id] = true
-                    targets[#targets + 1] = spawn
+        end
+    end
+    local special = type(detail.SpecialObjectives) == "table" and detail.SpecialObjectives
+    if special then
+        for _, objective in pairs(special) do
+            if type(objective) == "table" and not objective.Completed then
+                local index = objective.RealObjectiveIndex
+                local related = objectivesByIndex[index]
+                if type(index) ~= "number" or index <= 0 or (related and not related.Completed) then
+                    AddSpawnTargets(targets, seen, objective, talkIcon)
                 end
             end
         end
