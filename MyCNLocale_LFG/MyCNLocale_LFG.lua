@@ -289,13 +289,14 @@ local function TranslateAllLFG()
     end
 end
 
--- Lightweight throttled updater: only discovers newly created child rows/popups while LFG is open
+-- Lightweight throttled updater: only discovers newly created child rows/popups while LFG is open (skipped in combat)
 local driver = CreateFrame("Frame")
 local acc = 0
 driver:SetScript("OnUpdate", function(_, elapsed)
     acc = acc + elapsed
     if acc < 0.60 then return end
     acc = 0
+    if InCombatLockdown and InCombatLockdown() then return end
     TranslateAllLFG()
 end)
 

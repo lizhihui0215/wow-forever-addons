@@ -962,11 +962,25 @@ events:SetScript("OnEvent", function(_, event, arg1)
     QueueRefresh()
 end)
 
--- Item data arriving late (roll frames and freshly-looted bags)
+-- Item data arriving late (only debounce when a loot roll frame is actually visible)
+local rollTimerPending = false
+local function AnyRollFrameShown()
+    for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
+        local f = _G["GroupLootFrame" .. i]
+        if f and f:IsShown() then return true end
+    end
+    return false
+end
+
 local itemEvents = CreateFrame("Frame")
 itemEvents:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 itemEvents:SetScript("OnEvent", function()
-    C_Timer.After(0.15, UpdateRollArrows)
+    if rollTimerPending or not AnyRollFrameShown() then return end
+    rollTimerPending = true
+    C_Timer.After(0.15, function()
+        rollTimerPending = false
+        UpdateRollArrows()
+    end)
 end)
 
 -- -------------------------------------------------------------

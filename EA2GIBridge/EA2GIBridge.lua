@@ -654,12 +654,20 @@ end
 
 local frame = CreateFrame("Frame")
 local lastBag, lastRecipe = 0, 0
+local syncPending = false
 
 local function Schedule(delay)
-    if C_Timer and type(C_Timer.After) == "function" then
-        C_Timer.After(delay or 2, function() pcall(Sync, false) end)
-    else
+    if syncPending then return end
+    syncPending = true
+    local function run()
+        syncPending = false
+        if InCombatLockdown and InCombatLockdown() then return end
         pcall(Sync, false)
+    end
+    if C_Timer and type(C_Timer.After) == "function" then
+        C_Timer.After(delay or 2, run)
+    else
+        run()
     end
 end
 
@@ -681,7 +689,7 @@ frame:SetScript("OnEvent", function(_, event)
         Schedule(3)
     elseif event == "BAG_UPDATE_DELAYED" then
         local now = time()
-        if now - lastBag >= 5 then
+        if now - lastBag >= 10 then
             lastBag = now
             Schedule(2)
         end
@@ -691,22 +699,22 @@ frame:SetScript("OnEvent", function(_, event)
         Schedule(2)
     elseif event == "TRADE_SKILL_SHOW" then
         local now = time()
-        if now - lastRecipe >= 5 then
+        if now - lastRecipe >= 10 then
             lastRecipe = now
             Schedule(2)
         end
     end
 end)
 
--- 周期兜底：行情刷新后背包/配方没变也重刷一次（60 秒）
+-- 周期兜底：脱战状态下每 180 秒轻扫一次（平时由开包/关拍卖行/开银行事件即时触发）
 if C_Timer and type(C_Timer.After) == "function" then
-    C_Timer.After(45, function()
-        local function Loop()
+    local function Loop()
+        if not (InCombatLockdown and InCombatLockdown()) then
             pcall(Sync, false)
-            C_Timer.After(60, Loop)
         end
-        C_Timer.After(45, Loop)
-    end)
+        C_Timer.After(180, Loop)
+    end
+    C_Timer.After(120, Loop)
 end
 
 ----------------------------------------------------------------------

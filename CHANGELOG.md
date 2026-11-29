@@ -24,6 +24,12 @@
   - 修复 `ev:RegisterEvent("ADDON_LOAD_FAILED")` 在本服 1.60.1 客户端因未知事件直接抛错中断脚本、导致事件监听、小地图图标与 `AddonDebugBoardLog` 均未执行的致命问题；所有事件注册改为 `pcall` 保护。
 - **MyCNLocale** —— 在 `TranslateText` 中增加 `issecretvalue` 防护修复 1.60.1 `secret string` 报错；并深度优化 `TranslateFrame` 性能：增加 `lastSeen` O(1) 未变更跳过缓存、纯中文/无字母文本早退、将 `GetRegions`/`GetChildren` 从 `O(N²)` 改为零分配 `O(N)` 变参遍历，并将同帧 `SetText` 钩子改为按需开启。
 - **GI_BaganatorCompat** —— 消除每 3 秒全量扫描 `_G`（4 万+全局键逐表 `pcall(GetName)`）的隐蔽卡顿源：改为先按变量名前缀过滤，且成功挂载背包帧后自动关闭 `OnUpdate` 轮询（后续由开包事件按需触发）。
+- **全量自建模块性能优化（保功能不卡顿）**：
+  - **AHProfitExport**：移除每次登录/重载 4 秒后自动遍历全量拍卖行物品的同步重循环（此前曾导致登录卡顿和 `script ran too long` 报错），改为仅在手动输入 `/ahprofit` 时分帧异步导出（每帧 120 物品 / 60 配方）。
+  - **EA2GIBridge**：同步任务增加防抖（`syncPending`），战斗中（`InCombatLockdown`）完全跳过后台同步，兜底轮询从 60 秒降频至 180 秒。
+  - **SharpieSpecArrows**：修复 `GET_ITEM_INFO_RECEIVED` 在登录/开包/扫拍卖行期间无节流创建数百个 `C_Timer.After` 的定时器风暴，改为仅在有 Roll 点框显示时防抖刷新。
+  - **AddonDebugBoard**：修复 `DEFAULT_CHAT_FRAME.AddMessage` 在常规手动模式下每条聊天消息都创建 `pcall` 闭包的问题，改为零分配快路径透传。
+  - **MyCNLocale_LFG**：后台兜底轮询在战斗中直接跳过。
 - **MyCNLocale_ItemRack** —— 补齐导出框标题并增加 `issecretvalue` 防护。
 - **MyCNLocale_SilverDragon** —— 修复重新注册 `AceConfigRegistry` 选项表时透传第 3 个字符串参数 `appName` 被当作数字 `errlvl` 参与运算导致打开 SilverDragon 设置面板抛错的问题。
 - **MyCNLocale_LFG** —— 覆盖 `InvitePopup` 组队邀请弹窗（挂在 `StaticPopup1..4` 的 `PARTY_INVITE` 与 `LFGInvitePopup`）以及教程气泡 `LFGHowItShouldBeTutorialBubble`：补全邀请弹窗、设置页说明、手柄设置、列表悬停提示与全部新手引导文案及按钮（`Tutorial — some actions disabled`、`Back`/`Next`/`Finish`）；并通过 `hooksecurefunc(LFGEnhanced.Tutorial, "NotifyUIChanged", ...)` 同帧翻译彻底消除「选择你的职责」中英文交替闪烁问题。

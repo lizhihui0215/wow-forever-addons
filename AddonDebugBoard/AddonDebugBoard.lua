@@ -339,12 +339,11 @@ local function InstallHooks()
     if frame and type(frame.AddMessage) == "function" then
         local orig = frame.AddMessage
         frame.AddMessage = function(self, msg, ...)
-            if DB and msg then
-                pcall(function()
-                    if type(msg) == "string" and ShouldCapture(msg) then
-                        Push("output", MAX_OUTPUT, msg, MAX_OUT_LEN)
-                    end
-                end)
+            -- 常规手动模式下零闭包、零 pcall 直接透传
+            if DB and not DB.paused and (DB.autoMode or DB.captureAllChat) and type(msg) == "string" then
+                if ShouldCapture(msg) then
+                    pcall(Push, "output", MAX_OUTPUT, msg, MAX_OUT_LEN)
+                end
             end
             return orig(self, msg, ...)
         end
