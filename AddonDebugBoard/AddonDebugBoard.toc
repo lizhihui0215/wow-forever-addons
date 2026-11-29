@@ -4,7 +4,7 @@
 ## Notes: Unified control & debug center for all custom addons: live errors, module diagnostics, quick actions, and one-click send to BugSack.
 ## Notes-zhCN: 自建插件统一中控台与调试面板：小地图图标一键打开，集中调试 20 个自建模块、查看报错/输出/环境，并一键发送完整日志到 BugSack 方便复制排查。只读采集，不改动第三方原文件。
 ## Author: 自建
-## Version: 1.1.0
+## Version: 1.2.0
 ## X-Category: Utility
 ## OptionalDeps: MyCNLocale, MyCNLocale_SGJ, MyCNLocale_FDJ, MyCNLocale_LFG, EA2GIBridge, GI_BaganatorCompat, AHProfitExport, EA_ShiftTotal, SharpieSpecArrows, SharpieOffspecToast, SharpieLevelWeights, !BugGrabber, BugSack
 ## SavedVariables: AddonDebugBoardDB
