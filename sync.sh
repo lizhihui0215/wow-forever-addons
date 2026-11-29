@@ -30,6 +30,7 @@ SIMPLE_ADDONS=(
   SharpieSpecArrows
   SharpieOffspecToast
   SharpieLevelWeights
+  QuestieMobFocus
 )
 
 NESTED_ADDONS=(

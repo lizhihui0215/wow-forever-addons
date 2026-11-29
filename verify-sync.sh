@@ -13,6 +13,7 @@ SIMPLE_ADDONS=(
   MyCNLocale_SGJ MyCNLocale_SilverDragon MyCNLocale_LFG MyCNLocale_FDJ SharpieLevelWeights
   AddonDebugBoard
   SharpieSpecArrows SharpieOffspecToast
+  QuestieMobFocus
 )
 NESTED_ADDONS=(
   "EasyAuction:EA_ShiftTotal"

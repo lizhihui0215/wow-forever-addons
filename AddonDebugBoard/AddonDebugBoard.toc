@@ -2,7 +2,7 @@
 ## Title: |cff33ff99自建插件中控台 (AddonDebugBoard)|r
 ## Title-zhCN: |cff33ff99自建插件中控台 (AddonDebugBoard)|r
 ## Notes: Unified control & debug center for all custom addons: live errors, module diagnostics, quick actions, and one-click send to BugSack.
-## Notes-zhCN: 自建插件统一中控台与调试面板：小地图图标一键打开，集中调试 20 个自建模块、查看报错/输出/环境，并一键发送完整日志到 BugSack 方便复制排查。只读采集，不改动第三方原文件。
+## Notes-zhCN: 自建插件统一中控台与调试面板：小地图图标一键打开，查看自建模块的报错、输出和环境，并一键发送完整日志到 BugSack。
 ## Author: 自建
 ## Version: 1.2.0
 ## X-Category: Utility

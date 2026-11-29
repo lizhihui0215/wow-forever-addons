@@ -2,7 +2,7 @@ local ADDON = ...
 
 -- =============================================================
 -- 自建插件中控台 & 问题追踪面板 (AddonDebugBoard 1.2.0)
--- 专注管理与跟踪全部 20 个自建插件的运行状态、报错堆栈与诊断输出
+-- 专注管理与跟踪自建插件的运行状态、报错堆栈与诊断输出
 -- 小地图按钮：左键打开 · 右键一键发自建报告到 BugSack · 中键全量自检 · Shift+右键设置
 -- 只读采集，不改动任何第三方原文件
 -- =============================================================
@@ -20,7 +20,7 @@ local minimapBtn, ldbIconObj, ldbBadge
 local UpdateBadge, Refresh, UpdateTabs, scheduleRefresh, SyncBugGrabber, SendReportToBugSack, RunFullSelfCheck
 
 -- -------------------------------------------------------------
--- 全部 20 个自建模块 + 快捷命令 + 依赖清单
+-- 自建模块、快捷命令与依赖清单
 -- -------------------------------------------------------------
 local FEATURE_MODULES = {
     "AddonDebugBoard",
@@ -31,6 +31,7 @@ local FEATURE_MODULES = {
     "EA2GIBridge",
     "GI_BaganatorCompat",
     "AHProfitExport",
+    "QuestieMobFocus",
 }
 
 local LOCALE_MODULES = {
@@ -66,10 +67,12 @@ local MODULE_CMDS = {
     ["EA2GIBridge"]         = "/eagib",
     ["GI_BaganatorCompat"]  = "/gibc",
     ["AHProfitExport"]      = "/ahprofit",
+    ["QuestieMobFocus"]     = "/qmf",
 }
 
 local DEPS = {
     ["AHProfitExport"]      = { "EasyAuction" },
+    ["QuestieMobFocus"]     = { "Questie" },
     ["EA2GIBridge"]         = { "EasyAuction", "GearInsight_Forever" },
     ["GI_BaganatorCompat"]  = { "GearInsight_Forever", "Baganator" },
     ["EA_ShiftTotal"]       = { "EasyAuction" },
@@ -86,7 +89,7 @@ local THIRD_PARTY = {
     "EasyAuction", "GearInsight_Forever", "Baganator",
     "Details", "GSE", "ItemRackForever", "MinimapButtonButton",
     "SilverDragon", "EasyMarksForever", "BuyEmAllForeverFix",
-    "!BugGrabber", "BugSack",
+    "Questie", "!BugGrabber", "BugSack",
 }
 
 -- -------------------------------------------------------------
@@ -156,11 +159,11 @@ end
 InitDB()
 
 -- -------------------------------------------------------------
--- 归属识别（优先扫描整段报错与堆栈，精准归因到我们自己的 20 个模块）
+-- 归属识别（优先扫描整段报错与堆栈，精准归因到自建模块）
 -- -------------------------------------------------------------
 local function ClassifyError(text)
     local s = tostring(text or "")
-    -- 1. 优先匹配我们自己的 20 个模块（即使报错落在 AceConfig / EasyAuction 内部也能精准归因）
+    -- 1. 优先匹配自建模块（即使报错落在 AceConfig / EasyAuction 内部也能精准归因）
     for i = 1, #OWN_MATCH_ORDER do
         local name = OWN_MATCH_ORDER[i]
         if s:find("AddOns/" .. name .. "/", 1, true)
@@ -458,7 +461,7 @@ end
 local function ModuleLines()
     local _, _, errByMod = GetOwnErrorStats()
     local L = {}
-    AppendModuleGroup(L, "【功能增强与桥接（8）】", FEATURE_MODULES, errByMod)
+    AppendModuleGroup(L, ("【功能增强与桥接（%d）】"):format(#FEATURE_MODULES), FEATURE_MODULES, errByMod)
     L[#L + 1] = ""
     AppendModuleGroup(L, "【独立汉化套件（12）】", LOCALE_MODULES, errByMod)
     L[#L + 1] = ""
@@ -526,7 +529,7 @@ local function EnvLines()
 
     L[#L + 1] = "统计时间：" .. (date and date("%Y-%m-%d %H:%M:%S") or "?")
     L[#L + 1] = string.format("过滤范围：%s · 会话同步：%s · 采集：%s",
-        (DB and DB.onlyOwnErrors) and "仅自建 20 模块" or "全部插件",
+        (DB and DB.onlyOwnErrors) and "仅自建模块" or "全部插件",
         (DB and DB.currentSessionOnly) and "仅本次会话" or "含历史",
         (DB and DB.autoMode) and "自动调试（print+聊天全量）" or "手动（报错+/adb log）")
     return L
@@ -623,7 +626,7 @@ local function RenderErrors()
         and string.format("[正常] 当前没有任何自建插件报错！（已过滤 %d 条第三方插件报错，可点下方「范围: 仅自建」切换）", thirdTotal)
         or "[正常] 当前没有任何报错记录。"
     return RenderRecentGrouped(list, "src", 15, title, MAX_ERRORS, "按精准归因模块", empty, {
-        "所有涉及我们 20 个自建模块的报错（包括调用 AceConfig / EasyAuction 内部抛出的堆栈）都会自动归类到对应自建模块。",
+        "所有涉及自建模块的报错（包括调用 AceConfig / EasyAuction 内部抛出的堆栈）都会自动归类到对应自建模块。",
         "遇到问题直接右键小地图图标，或点下方「发到 BugSack」，整段复制粘贴给开发即可。",
     })
 end
@@ -643,7 +646,7 @@ local function RenderModules()
     local L = {}
     L[#L + 1] = string.format("自建模块总览：%d/%d 已加载 · 当前自建报错 %d 次   （[OK]已加载 [--]未加载 [缺]缺失）",
         loadedOwn, totalOwn, ownTotal)
-    L[#L + 1] = "提示：输入 /adb enableall 可一键勾选启用全部 20 个自建模块（需 /reload 生效）"
+    L[#L + 1] = "提示：输入 /adb enableall 可一键勾选启用全部自建模块（需 /reload 生效）"
     L[#L + 1] = string.rep("-", 56)
     local lines = ModuleLines()
     for i = 1, #lines do L[#L + 1] = lines[i] end
@@ -678,7 +681,7 @@ local function RenderReport()
     local env = EnvLines()
     for i = 1, #env do L[#L + 1] = env[i] end
     L[#L + 1] = ""
-    L[#L + 1] = "【自建模块（20）与基座】"
+    L[#L + 1] = ("【自建模块（%d）与基座】"):format(#ALL_OWN)
     local mods = ModuleLines()
     for i = 1, #mods do L[#L + 1] = mods[i] end
     L[#L + 1] = ""
@@ -749,7 +752,7 @@ SyncBugGrabber = function()
     return added
 end
 
--- 一键自检：检查 20 个自建模块、关键注入点及本次会话自建报错数
+-- 一键自检：检查自建模块、关键注入点及本次会话自建报错数
 RunFullSelfCheck = function()
     pcall(SyncBugGrabber)
     local loadedF, loadedL = 0, 0
@@ -939,7 +942,7 @@ local function CreatePanel()
 
     panel.sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 1, -4)
-    panel.sub:SetText("专注跟踪 20 个自建模块问题 · 左键打开 · 右键直发 BugSack · 中键自检 · /adb")
+    panel.sub:SetText("跟踪自建模块问题 · 左键打开 · 右键直发 BugSack · 中键自检 · /adb")
 
     local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
@@ -1128,7 +1131,7 @@ local function FillMinimapTooltip(tt)
     tt:AddLine(" ")
     tt:AddLine("左键：打开中控台（有错直达报错页）", 1, 1, 1)
     tt:AddLine("右键：一键发自建报告到 BugSack", 1, 0.85, 0.2)
-    tt:AddLine("中键：立即全量自检 20 个模块", 0.55, 0.9, 1)
+    tt:AddLine(("中键：立即全量自检 %d 个模块"):format(#ALL_OWN), 0.55, 0.9, 1)
     tt:AddLine("Shift + 右键：打开设置", 0.75, 0.75, 0.75)
 end
 
@@ -1317,7 +1320,7 @@ local function SetupOptionsPanel()
     sub:SetWidth(540)
     sub:SetWordWrap(true)
     sub:SetJustifyH("LEFT")
-    sub:SetText("专注管理与跟踪 20 个自建模块的问题。开关修改即时生效并保存。")
+    sub:SetText("管理自建模块与报错。开关修改即时生效并保存。")
 
     local y = -70
     local refreshers = {}
@@ -1356,7 +1359,7 @@ local function SetupOptionsPanel()
         RefreshLDBIcon()
     end, "开启后在小地图或 MBB 图标盒内显示深蓝底黄 ! 图标，悬停可看健康状态。")
 
-    mkCheck("默认仅跟踪自建 20 个模块的报错（推荐）", function()
+    mkCheck("默认仅跟踪自建模块的报错", function()
         return DB.onlyOwnErrors
     end, function(v)
         DB.onlyOwnErrors = v
@@ -1396,7 +1399,7 @@ local function SetupOptionsPanel()
     local enBtn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     enBtn:SetSize(150, 24)
     enBtn:SetPoint("LEFT", sendBtn, "RIGHT", 10, 0)
-    enBtn:SetText("一键启用全部20模块")
+    enBtn:SetText("一键启用自建模块")
     enBtn:SetScript("OnClick", function() EnableAllOwnAddons() end)
     y = y - 36
 
@@ -1488,7 +1491,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         if panel and panel:IsShown() then Refresh() end
     elseif cmd == "own" then
         DB.onlyOwnErrors = not DB.onlyOwnErrors
-        print("|cff33ff99[中控台]|r 报错过滤：" .. (DB.onlyOwnErrors and "仅自建 20 模块" or "全部插件"))
+        print("|cff33ff99[中控台]|r 报错过滤：" .. (DB.onlyOwnErrors and "仅自建模块" or "全部插件"))
         if panel and panel:IsShown() then Refresh() end
     elseif cmd == "enableall" then
         EnableAllOwnAddons()

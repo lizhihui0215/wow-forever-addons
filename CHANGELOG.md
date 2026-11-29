@@ -16,6 +16,8 @@
 
 ### 新增
 
+- **QuestieMobFocus 1.0.0** —— Questie 任务标题左侧新增单选方框。选中后显示可点击的找怪卡，支持切换未完成的怪物、标记当前目标在附近的姓名板，以及为 Questie 的刷新点设置地图导航。任务完成、移除或取消追踪时收起卡片。模块单独安装，并纳入调试台和部署校验。
+
 - **MyCNLocale_FDJ 1.0.0** —— 地下城手册（ForeverDungeonJournal）独立简体中文汉化子模块，不修改主插件原文件：完整汉化全部 31 个地下城名称/地点/简介、200 条任务备注（含 `Optional introductory quest:`）、17 条任务警告、306 条起止地名/子区域/特殊触发说明（含坐标保护）、硬编码红字提示（`Full Items Data TBD` / `Full Quests TBD`），并内置客户端 NPC 名称自动学习覆盖 `ARROW_NPC_IDS` 全部 250+ 任务 NPC。
 
 ### 变更

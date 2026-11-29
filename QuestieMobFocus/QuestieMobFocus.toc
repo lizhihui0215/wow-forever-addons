@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Questie 任务找怪
+## Notes: 在 Questie 追踪器上单选任务，定位未完成的怪物目标。
+## Category: 任务
+## Version: 1.0.0
+## Dependencies: Questie
+
+Targets.lua
+QuestieMobFocus.lua

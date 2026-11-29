@@ -19,6 +19,7 @@ WOW/
 ├── SharpieSpecArrows/         # Sharpie 三系箭头（独立一级插件）
 ├── SharpieOffspecToast/       # 副天赋拾取蓝框提示（独立一级插件）
 ├── SharpieLevelWeights/       # 练级权重矫正（护甲/敏捷/抗性）
+├── QuestieMobFocus/           # Questie 任务单选找怪与刷新点导航
 ├── MyCNLocale/                # 汉化框架总控
 ├── MyCNLocale_BuyEmAll/       # 汉化 · 批量购买助手
 ├── MyCNLocale_Details/        # 汉化 · Details 词条补全
@@ -96,6 +97,7 @@ ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 | `SharpieSpecArrows` | 1.0.0 | 给 Sharpie's Gear Judge 加三系提升箭头（惩戒绿 / 神圣蓝 / 防护橙），覆盖背包角标、roll 框、tooltip | `/sgjarrows` | SharpiesGearJudge |
 | `SharpieOffspecToast` | 1.0.0 | 拾取到对副天赋也是提升的装备时弹蓝框卡提示，只提示不装备；绿卡已弹时不重复 | `/sot`、`/sot on/off`、`/sot threshold 3`、`/sot test` | SharpiesGearJudge |
 | `SharpieLevelWeights` | 1.0.0 | 只对 Sharpie 练级档生效：护甲×4、敏捷×0.15、耐力×1.25、智力×0.8、火抗 2 分/点，让「−129 护甲换 +7 智力」被判成降级 | `/sgjw`、`/sgjw on/off`、`/sgjw reset`、`/sgjw armor 4` | SharpiesGearJudge |
+| `QuestieMobFocus` | 1.0.0 | 在 Questie 追踪器单选任务，点卡片选中附近怪物，点「地图」标记刷新点 | `/qmf` 取消找怪 | Questie |
 | `AddonDebugBoard` | 1.0.0 | 小地图按钮打开调试台：Lua 报错（按来源插件分组、可导 BugSack）、自研模块日志（默认手动记录，调试时 `/adb auto on` 全量采集，错误带 debugstack 堆栈）、加载状态、环境信息，一键生成可复制报告 | `/adb`、`/adb report`、`/adb clear`、`/adb log 文字` | — |
 | `MyCNLocale` | 1.0.0 | 汉化框架总控：运行时翻译 UI 文本 | — | — |
 | `MyCNLocale_BuyEmAll` | 1.0.0 | 汉化「批量购买助手」窗口与二次确认弹窗 | — | MyCNLocale |
@@ -132,7 +134,7 @@ cd /Users/lizhihui/Workspace/WOW
 - 在客户端中调试后，`sync.sh` 把 `AddOns` 里的新版本覆盖回仓库，自动识别 EA_ShiftTotal 的树状路径
 - 无变化会跳过提交；不想推送加 `--no-push`，自定义提交信息加 `-m "..."`
 - 反过来在仓库里改完，用 `./install.sh` 部署回客户端
-- 两边拉完跑 `./verify-sync.sh` 校验 20 个模块的内容和 EA_ShiftTotal 的一级软链
+- 两边拉完跑 `./verify-sync.sh` 校验自建模块的内容和 EA_ShiftTotal 的一级软链
 
 ## 卸载
 
