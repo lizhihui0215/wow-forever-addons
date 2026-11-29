@@ -41,11 +41,11 @@ usage() {
 用法: ./sync.sh [选项]
 
 默认行为:
-  把游戏 AddOns 里这 17 个模块的最新文件覆盖回仓库，
+  把游戏 AddOns 里的自建模块同步回仓库，
   然后 git add -A、commit、push（无改动则跳过）。
 
 选项:
-  --check        只显示差异（git status），不覆盖、不提交
+  --check        检查仓库状态和客户端文件差异，不覆盖、不提交
   --game <路径>  指定客户端根目录（默认 /Applications/World of Warcraft/_forever_）
   --no-push      只本地提交，不推送
   -m <信息>      自定义提交信息
@@ -61,9 +61,9 @@ log() { printf '  %s\n' "$*"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --check)    MODE="check"; shift ;;
-    --game)     GAME_DIR="$2"; shift 2 ;;
+    --game)     [ $# -ge 2 ] || { echo "--game 需要客户端路径" >&2; exit 2; }; GAME_DIR="$2"; shift 2 ;;
     --no-push)  PUSH=0; shift ;;
-    -m)         MSG="$2"; shift 2 ;;
+    -m)         [ $# -ge 2 ] || { echo "-m 需要提交信息" >&2; exit 2; }; MSG="$2"; shift 2 ;;
     --dry-run)  DRY=1; shift ;;
     -h|--help)  usage; exit 0 ;;
     *) echo "未知参数: $1" >&2; usage >&2; exit 2 ;;
@@ -72,25 +72,14 @@ done
 
 ADDONS_DIR="$GAME_DIR/Interface/AddOns"
 [ -d "$ADDONS_DIR" ] || { echo "找不到插件目录: $ADDONS_DIR" >&2; exit 1; }
-command -v rsync >/dev/null || { echo "缺少 rsync" >&2; exit 1; }
-
 cd "$REPO_DIR"
 
 if [ "$MODE" = "check" ]; then
-  echo "仓库状态:"; git status --short || true
+  echo "仓库状态:"; git status --short
   echo
-  echo "游戏侧存在性检查:"
-  for name in "${SIMPLE_ADDONS[@]}"; do
-    [ -d "$ADDONS_DIR/$name" ] && log "✓ $name" || log "✗ $name（游戏侧缺失）"
-  done
-  for pair in "${NESTED_ADDONS[@]}"; do
-    parent="${pair%%:*}"; name="${pair##*:}"
-    if [ -d "$ADDONS_DIR/$parent/$name" ]; then log "✓ $parent/$name"
-    elif [ -d "$ADDONS_DIR/$name" ] && [ ! -L "$ADDONS_DIR/$name" ]; then log "✓ $name（一级平铺，非软链布局）"
-    else log "✗ $name（游戏侧缺失）"; fi
-  done
-  exit 0
+  exec "$REPO_DIR/verify-sync.sh" --game "$GAME_DIR"
 fi
+command -v rsync >/dev/null || { echo "缺少 rsync" >&2; exit 1; }
 
 sync_one() {
   local src="$1" dst="$2"
@@ -103,7 +92,7 @@ sync_one() {
     return 0
   fi
   mkdir -p "$dst"
-  rsync -a --delete "$src/" "$dst/"
+  rsync -a --delete --exclude=.DS_Store "$src/" "$dst/"
   log "已同步 $(basename "$src")"
 }
 

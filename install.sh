@@ -9,6 +9,7 @@ STAMP="$(date +%Y-%m-%d-%H%M%S)"
 MODE="install"
 DRY=0
 NO_BACKUP=0
+BACKUP_CREATED=0
 
 SIMPLE_ADDONS=(
   AHProfitExport
@@ -78,39 +79,53 @@ backup_path() {
     log "备份 $rel → $bdir"
     return 0
   fi
-  mkdir -p "$BACKUP_DIR"
-  rm -rf "$bdir"
+  if [ "$BACKUP_CREATED" -eq 0 ]; then
+    mkdir -p "$(dirname "$BACKUP_DIR")"
+    BACKUP_DIR="$(mktemp -d "$BACKUP_DIR.XXXXXX")"
+    BACKUP_CREATED=1
+    bdir="$BACKUP_DIR/$slug"
+  fi
   mv "$path" "$bdir"
   log "已备份 $rel → $bdir"
 }
 
-copy_dir() {
+install_dir() {
   local src="$1" dst="$2"
+  if [ -d "$dst" ] && [ ! -L "$dst" ] && diff -rq -x .DS_Store "$src" "$dst" >/dev/null; then
+    log "已一致: $(basename "$src")"
+    return 0
+  fi
   if [ "$DRY" -eq 1 ]; then
+    backup_path "$dst"
     log "复制 $src → $dst"
     return 0
   fi
-  mkdir -p "$(dirname "$dst")"
-  cp -R "$src" "$dst"
+  STAGING_DIR="$(mktemp -d "$(dirname "$dst")/.wow-install.XXXXXX")"
+  cp -R "$src" "$STAGING_DIR/addon"
+  backup_path "$dst"
+  if ! mv "$STAGING_DIR/addon" "$dst"; then
+    local rel="${dst#$ADDONS_DIR/}" saved
+    saved="$BACKUP_DIR/${rel//\//__}"
+    if [ "$BACKUP_CREATED" -eq 1 ] && { [ -e "$saved" ] || [ -L "$saved" ]; }; then mv "$saved" "$dst"; fi
+    return 1
+  fi
+  rmdir "$STAGING_DIR"
+  STAGING_DIR=""
   log "已复制 $(basename "$src")"
 }
 
-remove_path() {
-  local path="$1"
-  if [ "$DRY" -eq 1 ]; then
-    log "删除 $path"
-    return 0
-  fi
-  rm -rf "$path"
-  log "已删除 $path"
+STAGING_DIR=""
+cleanup() {
+  if [ -n "$STAGING_DIR" ]; then rm -rf "$STAGING_DIR"; fi
 }
+trap cleanup EXIT
 
 # ---- 参数解析 ----
 while [ $# -gt 0 ]; do
   case "$1" in
     --install)    MODE="install"; shift ;;
     --uninstall)  MODE="uninstall"; shift ;;
-    --game)       GAME_DIR="$2"; shift 2 ;;
+    --game)       [ $# -ge 2 ] || { echo "--game 需要客户端路径" >&2; exit 2; }; GAME_DIR="$2"; shift 2 ;;
     --dry-run)    DRY=1; shift ;;
     --no-backup)  NO_BACKUP=1; shift ;;
     -h|--help)    usage; exit 0 ;;
@@ -130,7 +145,6 @@ BACKUP_DIR="$HOME/Documents/WoW插件备份/$STAMP-install"
 [ "$DRY" -eq 1 ] && echo ">>> DRY RUN：只打印动作，不修改任何文件"
 echo "客户端: $GAME_DIR"
 echo "模式: $MODE"
-[ "$NO_BACKUP" -eq 0 ] && [ "$DRY" -eq 0 ] && echo "备份到: $BACKUP_DIR"
 
 if [ "$MODE" = "install" ]; then
   head2 "普通插件（$(( ${#SIMPLE_ADDONS[@]} )) 个）"
@@ -138,8 +152,7 @@ if [ "$MODE" = "install" ]; then
     src="$REPO_DIR/$name"
     [ -d "$src" ] || { echo "  跳过：仓库缺少 $name" >&2; continue; }
     dst="$ADDONS_DIR/$name"
-    backup_path "$dst"
-    copy_dir "$src" "$dst"
+    install_dir "$src" "$dst"
   done
 
   head2 "子插件（树状 + 软链）"
@@ -152,11 +165,11 @@ if [ "$MODE" = "install" ]; then
       echo "  跳过 $name：父插件 $parent 未安装（请先从 CurseForge/新手盒子装好）" >&2
       continue
     fi
-    # 一级入口（可能是旧软链或旧目录）
+    install_dir "$src" "$ADDONS_DIR/$parent/$name"
+    if [ -L "$ADDONS_DIR/$name" ] && [ "$(readlink "$ADDONS_DIR/$name")" = "$parent/$name" ]; then
+      continue
+    fi
     backup_path "$ADDONS_DIR/$name"
-    # 父插件内的旧真身
-    backup_path "$ADDONS_DIR/$parent/$name"
-    copy_dir "$src" "$ADDONS_DIR/$parent/$name"
     if [ "$DRY" -eq 1 ]; then
       log "建软链 $name → $parent/$name"
     else

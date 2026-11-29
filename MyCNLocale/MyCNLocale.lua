@@ -14,13 +14,11 @@ local lastSeen = setmetatable({}, { __mode = "k" })
 function Hub.TranslateText(text, exactMap, prefixMap)
     if issecret and issecret(text) then return nil end
     if type(text) ~= "string" or text == "" then return nil end
-    -- Fast skip: pure Chinese / numbers / punctuation with zero ASCII letters cannot match English keys
-    if not text:find("%a") then return nil end
     if exactMap then
         local hit = exactMap[text]
         if hit then return hit end
     end
-    if prefixMap then
+    if prefixMap and text:find("%a") then
         for i = 1, #prefixMap do
             local rule = prefixMap[i]
             local newText, count = text:gsub(rule[1], rule[2])
@@ -32,28 +30,39 @@ function Hub.TranslateText(text, exactMap, prefixMap)
     return nil
 end
 
+local function ApplyText(obj, text, exactMap, prefixMap)
+    if inSetText[obj] or (issecret and issecret(text)) then return end
+    if type(text) ~= "string" or text == "" then return end
+    local cached = lastSeen[obj]
+    local rep
+    if cached and cached.exact == exactMap and cached.prefix == prefixMap then
+        if cached.result == text then return end
+        if cached.text == text then rep = cached.result end
+    end
+    if rep == nil then rep = Hub.TranslateText(text, exactMap, prefixMap) or text end
+    if rep ~= text then
+        inSetText[obj] = true
+        local ok, err = pcall(obj.SetText, obj, rep)
+        inSetText[obj] = nil
+        if not ok then
+            if _G.AddonDebugBoardLog then _G.AddonDebugBoardLog(addonName, tostring(err)) end
+            return
+        end
+    end
+    cached = cached or {}
+    cached.exact, cached.prefix, cached.text, cached.result = exactMap, prefixMap, text, rep
+    lastSeen[obj] = cached
+end
+
 local function ApplyOnce(obj, exactMap, prefixMap)
     if not obj or not obj.GetText or not obj.SetText then return end
     if obj.IsForbidden and obj:IsForbidden() then return end
-    local cur = obj:GetText()
-    if issecret and issecret(cur) then return end
-    if type(cur) ~= "string" or cur == "" then return end
-    -- Fast path: skip unchanged FontStrings in O(1) without running regex rules
-    if lastSeen[obj] == cur then return end
-    local rep = Hub.TranslateText(cur, exactMap, prefixMap)
-    if rep and rep ~= cur then
-        inSetText[obj] = true
-        obj:SetText(rep)
-        inSetText[obj] = nil
-        lastSeen[obj] = rep
-    else
-        lastSeen[obj] = cur
-    end
+    ApplyText(obj, obj:GetText(), exactMap, prefixMap)
 end
 
 -- Optional one-time taint-safe SetText hook (use only on small dynamic frames like Tutorial/BuyEmAll)
 local function EnsureSetTextHook(obj, exactMap, prefixMap)
-    if not obj or type(obj.SetText) ~= "function" then return end
+    if not obj or type(obj.SetText) ~= "function" or type(hooksecurefunc) ~= "function" then return end
     if obj.IsForbidden and obj:IsForbidden() then return end
     local entry = hookedObjects[obj]
     if entry then
@@ -63,23 +72,10 @@ local function EnsureSetTextHook(obj, exactMap, prefixMap)
     end
     entry = { exact = exactMap, prefix = prefixMap }
     hookedObjects[obj] = entry
-    if type(hooksecurefunc) == "function" then
-        hooksecurefunc(obj, "SetText", function(self, newText)
-            if inSetText[self] then return end
-            if issecret and issecret(newText) then return end
-            if type(newText) ~= "string" or newText == "" then return end
-            if lastSeen[self] == newText then return end
-            local rep = Hub.TranslateText(newText, entry.exact, entry.prefix)
-            if rep and rep ~= newText then
-                inSetText[self] = true
-                self:SetText(rep)
-                inSetText[self] = nil
-                lastSeen[self] = rep
-            else
-                lastSeen[self] = newText
-            end
-        end)
-    end
+    hooksecurefunc(obj, "SetText", function(self, newText)
+        if self.IsForbidden and self:IsForbidden() then return end
+        ApplyText(self, newText, entry.exact, entry.prefix)
+    end)
 end
 
 -- O(N) zero-table vararg walkers (calls GetRegions/GetChildren once per frame instead of N+1 times)

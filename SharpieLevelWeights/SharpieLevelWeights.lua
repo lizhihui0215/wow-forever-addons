@@ -31,7 +31,7 @@ local STATS = {
 }
 
 local DB
-local originals = {}   -- [bandKey][field] = 原始值，用于还原
+local originals = setmetatable({}, { __mode = "k" })
 local applied = false
 
 local function Out(msg)
@@ -39,10 +39,12 @@ local function Out(msg)
 end
 
 local function InitDB()
-    SharpieLevelWeightsDB = SharpieLevelWeightsDB or {}
+    if type(SharpieLevelWeightsDB) ~= "table" then SharpieLevelWeightsDB = {} end
     DB = SharpieLevelWeightsDB
     for k, v in pairs(defaults) do
-        if DB[k] == nil then DB[k] = v end
+        if type(DB[k]) ~= type(v) or (type(v) == "number" and not (DB[k] >= 0 and DB[k] < math.huge)) then
+            DB[k] = v
+        end
     end
 end
 
@@ -52,70 +54,70 @@ local function WeightsTable()
     return MSC.CurrentClass.LevelingWeights
 end
 
+local function InvalidateScores()
+    local MSC = _G.MSC
+    if MSC and MSC.BumpScoringRevision then MSC:BumpScoringRevision() end
+end
+
 local function Apply()
     local w = WeightsTable()
     if not w then return false end
     if not DB or not DB.enabled then return true end
 
-    local bands, touched = 0, {}
+    local bands = 0
     for key, weights in pairs(w) do
         if type(key) == "string" and key:find("^Leveling") and type(weights) == "table" then
             bands = bands + 1
-            originals[key] = originals[key] or {}
-            local o = originals[key]
-            touched[#touched + 1] = key
+            local o = originals[weights] or {}
+            originals[weights] = o
             for field, statKey in pairs(STATS) do
+                if o[field] == nil then o[field] = weights[statKey] or false end
                 if field ~= "fire" then
-                    if o[field] == nil then o[field] = weights[statKey] or 0 end
-                    weights[statKey] = o[field] * (DB[field] or 1)
+                    weights[statKey] = (o[field] or 0) * DB[field]
                 end
             end
-            if o.fire == nil then o.fire = weights[STATS.fire] or 0 end
-            weights[STATS.fire] = DB.fire or 0
+            weights[STATS.fire] = DB.fire
         end
     end
-    applied = true
+    applied = bands > 0
     if bands > 0 then
+        InvalidateScores()
         Out(string.format("已矫正 %d 个练级档（护甲×%.2f 敏捷×%.2f 耐力×%.2f 智力×%.2f 火抗 %.1f/点）",
             bands, DB.armor, DB.agi, DB.stam, DB.intel, DB.fire))
     end
-    return true
+    return applied
 end
 
 local function Revert()
-    local w = WeightsTable()
-    if not w then originals = {}; applied = false; return end
-    for key, o in pairs(originals) do
-        local weights = w[key]
-        if type(weights) == "table" then
-            for field, statKey in pairs(STATS) do
-                if field ~= "fire" then
-                    weights[statKey] = o[field]
-                end
-            end
-            weights[STATS.fire] = o.fire
+    local changed = next(originals) ~= nil
+    for weights, o in pairs(originals) do
+        for field, statKey in pairs(STATS) do
+            weights[statKey] = o[field] or nil
         end
+        originals[weights] = nil
     end
-    originals = {}
     applied = false
+    if changed then InvalidateScores() end
 end
 
 -- 主插件在 PLAYER_LOGIN 里 ForceInit，我们要等它把 CurrentClass 定下来再改。
 local driver = CreateFrame("Frame")
 driver:RegisterEvent("PLAYER_LOGIN")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
-local tries = 0
+local pending = false
+local function ApplyAfterLogin()
+    pending = false
+    if applied or Apply() then driver:UnregisterAllEvents() end
+end
 driver:SetScript("OnEvent", function()
     if not DB then InitDB() end
+    if pending then return end
     if C_Timer and C_Timer.After then
-        C_Timer.After(0.4, function()
-            if not applied then Apply() end
-        end)
+        pending = true
+        C_Timer.After(0.4, ApplyAfterLogin)
     else
-        Apply()
+        ApplyAfterLogin()
     end
-    tries = tries + 1
-    if not applied and tries >= 3 then driver:UnregisterAllEvents() end
 end)
 
 -- ---------------------------------------------------------------
@@ -156,15 +158,14 @@ SlashCmdList["SHARPIE_LEVEL_WEIGHTS"] = function(msg)
         Revert()
         Out("已还原为主插件原始权重")
     elseif msg == "reset" then
-        Revert()
         for k, v in pairs(defaults) do DB[k] = v end
         Apply()
         Out("参数已重置为默认并重新应用")
     else
         local key, val = msg:match("^(%a+)%s+([%d%.]+)$")
-        if key and DB[key] ~= nil then
-            DB[key] = tonumber(val)
-            Revert()
+        local value = tonumber(val)
+        if key and STATS[key] and value and value < math.huge then
+            DB[key] = value
             Apply()
             Out(key .. " 设为 " .. val)
             return

@@ -19,8 +19,11 @@ local function InitDB()
     if type(SharpieOffspecToastDB) ~= "table" then SharpieOffspecToastDB = {} end
     DB = SharpieOffspecToastDB
     for k, v in pairs(DEFAULTS) do
-        if DB[k] == nil then DB[k] = v end
+        if type(DB[k]) ~= type(v) then DB[k] = v end
     end
+    if not (DB.MaxShown >= 1 and DB.MaxShown < math.huge) then DB.MaxShown = DEFAULTS.MaxShown end
+    if not (DB.ShowSeconds > 0 and DB.ShowSeconds < math.huge) then DB.ShowSeconds = DEFAULTS.ShowSeconds end
+    if not (DB.Threshold >= 0 and DB.Threshold < math.huge) then DB.Threshold = DEFAULTS.Threshold end
 end
 
 local EPS = 0.0001
@@ -40,16 +43,20 @@ local function FormatToPattern(fmt)
 end
 
 local SELF_PATTERNS = {}
+local function AddSelfPattern(fmt)
+    local pattern = FormatToPattern(fmt)
+    if pattern then SELF_PATTERNS[#SELF_PATTERNS + 1] = pattern end
+end
+
 local function BuildSelfPatterns()
-    for _, fmt in ipairs({
-        LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE,
-        LOOT_ITEM_PUSHED_SELF, LOOT_ITEM_PUSHED_SELF_MULTIPLE,
-        LOOT_ITEM_CREATED_SELF, LOOT_ITEM_CREATED_SELF_MULTIPLE,
-        LOOT_ITEM_BONUS_ROLL_SELF,
-    }) do
-        local p = FormatToPattern(fmt)
-        if p then SELF_PATTERNS[#SELF_PATTERNS + 1] = p end
-    end
+    if #SELF_PATTERNS > 0 then return end
+    AddSelfPattern(LOOT_ITEM_SELF)
+    AddSelfPattern(LOOT_ITEM_SELF_MULTIPLE)
+    AddSelfPattern(LOOT_ITEM_PUSHED_SELF)
+    AddSelfPattern(LOOT_ITEM_PUSHED_SELF_MULTIPLE)
+    AddSelfPattern(LOOT_ITEM_CREATED_SELF)
+    AddSelfPattern(LOOT_ITEM_CREATED_SELF_MULTIPLE)
+    AddSelfPattern(LOOT_ITEM_BONUS_ROLL_SELF)
 end
 
 local function IsOwnLoot(msg)
@@ -63,8 +70,7 @@ end
 -- 评分：走 Sharpie 的现有接口，不改主插件
 ----------------------------------------------------------------------
 local function Usable(link)
-    -- GetItemInfo 返回：name, link, quality, iLevel, reqLevel, class, subclass, stack, equipLoc, texture
-    local itemName, _, _, _, _, reqLevel, _, _, equipLoc = GetItemInfo(link)
+    local itemName, _, _, _, reqLevel, _, _, _, equipLoc = GetItemInfo(link)
     if not itemName then return false end
     if not equipLoc or equipLoc == "" or equipLoc == "INVTYPE_NON_EQUIP" then return false end
     if reqLevel and reqLevel > (UnitLevel("player") or 0) then return false end
@@ -99,8 +105,8 @@ local function ActiveIsUpgrade(link)
 end
 
 local function JudgeOtherSpec(link)
-    if not (MSC.HasDualSpec and MSC.HasDualSpec()) then return nil end
-    if not (MSC.WithSpecGroup and MSC.GetWeightsForGroup) then return nil end
+    if not (MSC.HasDualSpec and MSC.HasDualSpec()) then return nil, true end
+    if not (MSC.WithSpecGroup and MSC.GetWeightsForGroup) then return nil, true end
     local active = (MSC.GetActiveSpecGroup and MSC.GetActiveSpecGroup()) or 1
     local other = (active == 1) and 2 or 1
     local result
@@ -113,8 +119,7 @@ local function JudgeOtherSpec(link)
         local baseline = MSC.GetBestOwnedGear and MSC.GetBestOwnedGear(weights, specName, link) or nil
         if type(baseline) == "table" and not next(baseline) then baseline = nil end
         local r = JudgeWith(link, weights, specName, baseline)
-        if not r then return end
-        if r.pct and r.pct < (DB.Threshold or 3) then return end
+        if not r or (r.pct and r.pct < DB.Threshold) then return true end
         local pretty = (MSC.CurrentClass and MSC.CurrentClass.PrettyNames
                         and MSC.CurrentClass.PrettyNames[specName])
                        or (MSC.PrettyNames and MSC.PrettyNames[specName]) or specName
@@ -271,8 +276,13 @@ end
 ----------------------------------------------------------------------
 -- 拾取 → 判定 → 弹卡
 ----------------------------------------------------------------------
+local pendingLoot = {}
 local function TryJudge(link, tries, slow)
+    if pendingLoot[link] then return end
+    pendingLoot[link] = true
     C_Timer.After(slow and 2.0 or 0.3, function()
+        pendingLoot[link] = nil
+        if not DB.Enabled then return end
         if not GetItemInfo(link) then
             if tries < 6 then TryJudge(link, tries + 1) end
             return
@@ -309,8 +319,8 @@ watcher:SetScript("OnEvent", function(_, event, msg)
         BuildSelfPatterns()
         return
     end
-    if type(msg) ~= "string" or msg == "" then return end
     if MSC_IsSecret and MSC_IsSecret(msg) then return end
+    if type(msg) ~= "string" or msg == "" then return end
     if not (DB and DB.Enabled) then return end
     if #SELF_PATTERNS == 0 then BuildSelfPatterns() end
     if not IsOwnLoot(msg) then return end
@@ -344,7 +354,7 @@ SlashCmdList["SHARPIE_OFFSPEC_TOAST"] = function(msg)
         print("副天赋拾取提示：已关闭")
     elseif cmd == "threshold" then
         local v = tonumber(arg)
-        if v and v >= 0 then
+        if v and v >= 0 and v < math.huge then
             DB.Threshold = v
             print(string.format("副天赋提示阈值：%.1f%%", v))
         else

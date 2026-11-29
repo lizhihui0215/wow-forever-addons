@@ -11,7 +11,7 @@ local MAX_ERRORS, MAX_OUTPUT = 80, 120
 local MAX_ERR_LEN, MAX_OUT_LEN = 2600, 360
 local TRACE_LEN = 1100
 
-local DB
+local DB, sessionDB
 local panel, scrollFrame, editBox, statusText, tabButtons, filterBtn
 local currentTab = 1
 local pendingRefresh
@@ -131,13 +131,17 @@ end
 local function InitDB()
     if type(AddonDebugBoardDB) ~= "table" then AddonDebugBoardDB = {} end
     DB = AddonDebugBoardDB
+    if sessionDB ~= DB then
+        sessionDB = DB
+        DB.session = (tonumber(DB.session) or 0) + 1
+        DB.newErrors = 0
+    end
     if type(DB.errors) ~= "table" then DB.errors = {} end
     if type(DB.output) ~= "table" then DB.output = {} end
     if DB.paused == nil then DB.paused = false end
     if DB.captureAllChat == nil then DB.captureAllChat = false end
     if DB.capturePrint == nil then DB.capturePrint = false end
     if DB.autoMode == nil then DB.autoMode = false end
-    if DB.bgSynced == nil then DB.bgSynced = 0 end
     if DB.newErrors == nil then DB.newErrors = 0 end
     if DB.minimapAngle == nil then DB.minimapAngle = 300 end
     if DB.toBugSack == nil then DB.toBugSack = true end
@@ -202,47 +206,56 @@ local function ToBugSack(text)
     PushToBugGrabber(text, "【自建插件】")
 end
 
-local function GetOwnErrorStats()
+local function GetOwnErrorStats(includeHistory)
     local ownTotal, thirdTotal = 0, 0
     local byMod = {}
     local list = (DB and DB.errors) or {}
     for i = 1, #list do
         local e = list[i]
-        local cnt = e.count or 1
-        local src, isOwn = e.src, e.isOwn
-        if isOwn == nil then
-            src, isOwn = ClassifyError(e.text)
-            e.src, e.isOwn = src, isOwn
-        end
-        if isOwn then
-            ownTotal = ownTotal + cnt
-            byMod[src] = (byMod[src] or 0) + cnt
-        else
-            thirdTotal = thirdTotal + cnt
+        if includeHistory or e.session == DB.session then
+            local cnt = e.count or 1
+            local src, isOwn = e.src, e.isOwn
+            if isOwn == nil then
+                src, isOwn = ClassifyError(e.text)
+                e.src, e.isOwn = src, isOwn
+            end
+            if isOwn then
+                ownTotal = ownTotal + cnt
+                byMod[src] = (byMod[src] or 0) + cnt
+            else
+                thirdTotal = thirdTotal + cnt
+            end
         end
     end
     return ownTotal, thirdTotal, byMod
 end
 
-local function Push(key, cap, text, maxLen, skipBugSack)
+local function Push(key, cap, text, maxLen, skipBugSack, occurrences, historical)
     if not DB or DB.paused then return end
     local list = DB[key]
     if type(list) ~= "table" then list = {}; DB[key] = list end
     local truncated = Trunc(text, maxLen)
 
     if key == "errors" then
+        occurrences = occurrences or 1
+        local session = not historical and DB.session or nil
         local src, isOwn = ClassifyError(truncated)
         local sig = ErrorSignature(src, truncated)
         -- 相同报错自动合并计数，防止刷屏挤爆队列
         for i = #list, 1, -1 do
             local prev = list[i]
-            if prev.sig == sig then
-                prev.count = (prev.count or 1) + 1
+            if prev.sig == sig and (prev.session == session or historical) then
+                if historical then return end
+                prev.count = (prev.count or 1) + occurrences
                 prev.t = Now()
                 prev.isOwn = isOwn
                 prev.src = src
+                if i < #list then
+                    table.remove(list, i)
+                    list[#list + 1] = prev
+                end
                 if isOwn then
-                    DB.newErrors = (DB.newErrors or 0) + 1
+                    DB.newErrors = (DB.newErrors or 0) + occurrences
                     if UpdateBadge then UpdateBadge() end
                 end
                 if scheduleRefresh then scheduleRefresh() end
@@ -255,12 +268,13 @@ local function Push(key, cap, text, maxLen, skipBugSack)
             src = src,
             isOwn = isOwn,
             sig = sig,
-            count = 1,
+            count = occurrences,
+            session = session,
         }
         list[#list + 1] = entry
         while #list > cap do table.remove(list, 1) end
-        if isOwn then
-            DB.newErrors = (DB.newErrors or 0) + 1
+        if isOwn and not historical then
+            DB.newErrors = (DB.newErrors or 0) + occurrences
             if not skipBugSack then ToBugSack(entry.text) end
             if UpdateBadge then UpdateBadge() end
         end
@@ -316,23 +330,39 @@ local function InstallPrintHook()
 end
 
 local hooksInstalled = false
+local bugSyncPending = false
+local function SyncPendingErrors()
+    bugSyncPending = false
+    SyncBugGrabber()
+end
+
+local function OnBugGrabbed()
+    if bugSyncPending then return end
+    bugSyncPending = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.25, SyncPendingErrors)
+    else
+        SyncPendingErrors()
+    end
+end
+
 local function InstallHooks()
     if hooksInstalled then return end
     hooksInstalled = true
 
-    local ok, old = pcall(geterrorhandler)
-    if ok and type(old) == "function" then
-        pcall(seterrorhandler, function(err)
-            pcall(function()
-                local s = tostring(err)
-                -- 跳过我们自己主动推送到 BugSack 的中控台报告，避免回环
-                if not s:find("【自建插件", 1, true) then
-                    local msg = WithTrace(s, 2, TRACE_LEN)
+    if _G.BugGrabber and EventRegistry and EventRegistry.RegisterCallback then
+        pcall(EventRegistry.RegisterCallback, EventRegistry, "BugGrabber.BugGrabbed", OnBugGrabbed, {})
+    else
+        local old = geterrorhandler and geterrorhandler()
+        if type(old) == "function" then
+            pcall(seterrorhandler, function(err)
+                pcall(function()
+                    local msg = WithTrace(err, 2, TRACE_LEN)
                     Push("errors", MAX_ERRORS, msg, MAX_ERR_LEN, true)
-                end
+                end)
+                return old(err)
             end)
-            return old(err)
-        end)
+        end
     end
 
     local frame = _G.DEFAULT_CHAT_FRAME
@@ -340,7 +370,8 @@ local function InstallHooks()
         local orig = frame.AddMessage
         frame.AddMessage = function(self, msg, ...)
             -- 常规手动模式下零闭包、零 pcall 直接透传
-            if DB and not DB.paused and (DB.autoMode or DB.captureAllChat) and type(msg) == "string" then
+            if DB and not DB.paused and (DB.autoMode or DB.captureAllChat)
+                and type(msg) == "string" and not (issecretvalue and issecretvalue(msg)) then
                 if ShouldCapture(msg) then
                     pcall(Push, "output", MAX_OUTPUT, msg, MAX_OUT_LEN)
                 end
@@ -533,7 +564,7 @@ local function FilteredErrorList(onlyOwn)
         if e.isOwn == nil then
             e.src, e.isOwn = ClassifyError(e.text)
         end
-        if (not onlyOwn) or e.isOwn then
+        if (not DB.currentSessionOnly or e.session == DB.session) and (not onlyOwn or e.isOwn) then
             out[#out + 1] = e
         end
     end
@@ -586,7 +617,7 @@ end
 local function RenderErrors()
     local onlyOwn = DB and DB.onlyOwnErrors
     local list = FilteredErrorList(onlyOwn)
-    local ownTotal, thirdTotal = GetOwnErrorStats()
+    local ownTotal, thirdTotal = GetOwnErrorStats(not DB.currentSessionOnly)
     local title = onlyOwn and "自建插件报错" or "全部插件报错"
     local empty = onlyOwn
         and string.format("[正常] 当前没有任何自建插件报错！（已过滤 %d 条第三方插件报错，可点下方「范围: 仅自建」切换）", thirdTotal)
@@ -626,7 +657,7 @@ end
 local function RenderReport()
     local onlyOwn = DB and DB.onlyOwnErrors
     local errList = FilteredErrorList(onlyOwn)
-    local ownTotal, thirdTotal, byMod = GetOwnErrorStats()
+    local ownTotal, thirdTotal, byMod = GetOwnErrorStats(not DB.currentSessionOnly)
     local loadedOwn, totalOwn = GetOwnHealthSummary()
 
     local L = {}
@@ -666,20 +697,41 @@ local TAB_NAMES = { "自建报错", "诊断输出", "模块管理", "运行环�
 -- -------------------------------------------------------------
 -- BugGrabber 增量同步（默认仅同步本次会话，避免旧版本历史报错干扰）
 -- -------------------------------------------------------------
+local bugCounts = setmetatable({}, { __mode = "k" })
+local historicalImported = setmetatable({}, { __mode = "k" })
+
+local function BugCount(entry)
+    return tonumber(entry.counter) or 1
+end
+
+local function ClearRecords()
+    DB.errors, DB.output, DB.newErrors = {}, {}, 0
+    local sv = _G.BugGrabberDB
+    if type(sv) == "table" and type(sv.errors) == "table" then
+        for _, entry in ipairs(sv.errors) do
+            if type(entry) == "table" then
+                bugCounts[entry] = BugCount(entry)
+                historicalImported[entry] = true
+            end
+        end
+    end
+    if UpdateBadge then UpdateBadge() end
+end
+
 SyncBugGrabber = function()
     local sv = _G.BugGrabberDB
     if type(sv) ~= "table" or type(sv.errors) ~= "table" or not DB then return 0 end
-    local list = sv.errors
-    local n = #list
     local curSession = sv.session
-    local last = DB.bgSynced or 0
-    if n < last then last = 0 end
     local added = 0
-    for i = last + 1, n do
-        local e = list[i]
+    for _, e in ipairs(sv.errors) do
         if type(e) == "table" then
-            local sessionOk = (not DB.currentSessionOnly) or (not curSession) or (e.session == curSession)
-            if sessionOk then
+            local count = BugCount(e)
+            local previous = bugCounts[e] or 0
+            bugCounts[e] = count
+            local historical = curSession and e.session ~= curSession
+            if (not historical and count > previous)
+                or (historical and not DB.currentSessionOnly and not historicalImported[e]) then
+                if historical then historicalImported[e] = true end
                 local msg = e.message or e.err or e.text
                 if type(msg) == "string" and msg ~= "" and not msg:find("【自建插件", 1, true) then
                     local body = msg
@@ -687,13 +739,13 @@ SyncBugGrabber = function()
                        and not body:find("stack traceback", 1, true) then
                         body = body .. "\n" .. e.stack
                     end
-                    Push("errors", MAX_ERRORS, "[BugGrabber] " .. body, MAX_ERR_LEN, true)
+                    Push("errors", MAX_ERRORS, "[BugGrabber] " .. body, MAX_ERR_LEN, true,
+                        historical and count or count - previous, historical)
                     added = added + 1
                 end
             end
         end
     end
-    DB.bgSynced = n
     return added
 end
 
@@ -712,7 +764,9 @@ RunFullSelfCheck = function()
 
     local sgjOk = _G.SharpiesGearJudge and type(_G.SharpiesGearJudge.L) == "table" and _G.SharpiesGearJudge.L["Crit"] or "未就绪"
     local fdjOk = _G.ForeverDungeonJournal_NS and _G.ForeverDungeonJournal_NS.ContentLocales and _G.ForeverDungeonJournal_NS.ContentLocales.zhCN and "已注入" or "未就绪"
-    local eaOk = (_G.EasyAuctionAPI and _G.EasyAuctionAPI.IsReady and select(2, pcall(_G.EasyAuctionAPI.IsReady))) and "就绪" or "未就绪"
+    local api = _G.EasyAuctionAPI
+    local ok, ready = pcall(api and api.IsReady)
+    local eaOk = ok and ready and "就绪" or "未就绪"
     local giOk = (_G.GearInsightForever and _G.GearInsightForever.Prices) and "就绪" or "未就绪"
 
     local summary = string.format(
@@ -968,13 +1022,7 @@ local function CreatePanel()
         statusText:SetText(on and "自动调试已开：print+聊天全量记录" or "已回手动模式")
     end)
     addRow1("清空记录", 96, function()
-        DB.errors = {}
-        DB.output = {}
-        DB.newErrors = 0
-        if _G.BugGrabberDB and type(_G.BugGrabberDB.errors) == "table" then
-            DB.bgSynced = #_G.BugGrabberDB.errors
-        end
-        if UpdateBadge then UpdateBadge() end
+        ClearRecords()
         Refresh()
     end)
 
@@ -1461,11 +1509,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         panel:Show()
         Refresh()
     elseif cmd == "clear" then
-        DB.errors, DB.output, DB.newErrors = {}, {}, 0
-        if _G.BugGrabberDB and type(_G.BugGrabberDB.errors) == "table" then
-            DB.bgSynced = #_G.BugGrabberDB.errors
-        end
-        if UpdateBadge then UpdateBadge() end
+        ClearRecords()
         if panel and panel:IsShown() then Refresh() end
         print("|cff33ff99[中控台]|r 日志已清空")
     elseif cmd == "auto" then

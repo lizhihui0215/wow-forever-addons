@@ -22,6 +22,9 @@ EA2GIBridge · EasyAuction → GearInsight 价格桥（独立子插件）
 ]]
 
 local ADDON = ...
+local function LogError(err)
+    if _G.AddonDebugBoardLog then _G.AddonDebugBoardLog(ADDON, tostring(err)) end
+end
 
 ----------------------------------------------------------------------
 -- 探针：两边 API 是否就绪
@@ -130,8 +133,8 @@ end
 
 local function safeCall(fn, ...)
     if type(fn) ~= "function" then return nil end
-    local ok, a = pcall(fn, ...)
-    if ok then return a end
+    local ok, a, b = pcall(fn, ...)
+    if ok then return a, b end
     return nil
 end
 
@@ -238,26 +241,12 @@ local function CollectBank(seen, ids)
 end
 
 -- 现代 C_TradeSkillUI：成品 + 材料
-local function CollectRecipeModern(seen, ids, spell)
-    local TS = C_TradeSkillUI
-    if type(TS) ~= "table" then return end
-
-    local function pcall0(fn, ...)
-        if type(fn) ~= "function" then return nil end
-        local ok, a, b = pcall(fn, ...)
-        return ok, a, b
-    end
-
-    -- 链接 / 公会专业不读
-    local _, linked = pcall0(TS.IsTradeSkillLinked)
-    local _, guild = pcall0(TS.IsTradeSkillGuild)
-    if linked or guild then return end
-
-    local _, info = pcall0(TS.GetRecipeInfo, spell)
+local function CollectRecipeModern(seen, ids, TS, spell)
+    local info = safeCall(TS.GetRecipeInfo, spell)
     if type(info) == "table" and info.learned == false then return end
 
     local outputID
-    local _, schematic = pcall0(TS.GetRecipeSchematic, spell, false)
+    local schematic = safeCall(TS.GetRecipeSchematic, spell, false)
     if type(schematic) == "table" then
         if type(schematic.outputItemID) == "number" and schematic.outputItemID > 0 then
             outputID = schematic.outputItemID
@@ -275,11 +264,11 @@ local function CollectRecipeModern(seen, ids, spell)
     end
 
     if not outputID then
-        local _, link = pcall0(TS.GetRecipeItemLink, spell)
+        local link = safeCall(TS.GetRecipeItemLink, spell)
         outputID = LinkItemID(link)
     end
     if not outputID and type(TS.GetRecipeOutputItemData) == "function" then
-        local _, out = pcall0(TS.GetRecipeOutputItemData, spell)
+        local out = safeCall(TS.GetRecipeOutputItemData, spell)
         if type(out) == "table" then
             outputID = tonumber(out.itemID) or LinkItemID(out.hyperlink)
         end
@@ -288,10 +277,10 @@ local function CollectRecipeModern(seen, ids, spell)
 
     -- 兜底：现代试剂接口
     if type(TS.GetRecipeNumReagents) == "function" and type(TS.GetRecipeReagentItemLink) == "function" then
-        local _, num = pcall0(TS.GetRecipeNumReagents, spell)
+        local num = safeCall(TS.GetRecipeNumReagents, spell)
         if type(num) == "number" and num > 0 then
             for i = 1, num do
-                local _, link = pcall0(TS.GetRecipeReagentItemLink, spell, i)
+                local link = safeCall(TS.GetRecipeReagentItemLink, spell, i)
                 AddID(seen, ids, LinkItemID(link))
             end
         end
@@ -299,16 +288,16 @@ local function CollectRecipeModern(seen, ids, spell)
 end
 
 local function CollectRecipes(seen, ids)
-    local n = 0
     local before = #ids
 
     -- 现代路径
     local TS = C_TradeSkillUI
     if type(TS) == "table" and type(TS.GetAllRecipeIDs) == "function" then
+        if safeCall(TS.IsTradeSkillLinked) or safeCall(TS.IsTradeSkillGuild) then return 0 end
         local ok, spellIds = pcall(TS.GetAllRecipeIDs)
         if ok and type(spellIds) == "table" then
             for _, spell in ipairs(spellIds) do
-                CollectRecipeModern(seen, ids, spell)
+                CollectRecipeModern(seen, ids, TS, spell)
             end
             return #ids - before
         end
@@ -394,6 +383,31 @@ local state = {
     lastError = nil,
 }
 
+local function WriteQuotes(prices, api, ids)
+    local priced, firstError = 0, nil
+    for _, id in ipairs(ids) do
+        local ok, record = pcall(api.GetRecord, id)
+        local price = ok and PickPrice(record)
+        if not price and ok and type(api.ResolveItemKey) == "function" then
+            local key
+            ok, key = pcall(api.ResolveItemKey, id)
+            if ok and key then ok, record = pcall(api.GetRecord, key)
+            elseif not ok then record = key end
+            price = ok and PickPrice(record)
+        end
+        if price then
+            local wrote
+            ok, wrote = pcall(prices.SetScan, id, price, PickSamples(record), PickStamp(record))
+            if ok and wrote then priced = priced + 1
+            elseif not ok then firstError = firstError or wrote end
+        elseif not ok then
+            firstError = firstError or record
+        end
+    end
+    if firstError then LogError(firstError) end
+    return priced
+end
+
 local function Sync(verbose)
     local gi, api = GetGearInsight(), GetEasyAuction()
 
@@ -411,19 +425,13 @@ local function Sync(verbose)
     PatchGIBucket(gi)
 
     local ids, src = CollectAll()
-    local priced, skipped = 0, 0
-
-    for _, id in ipairs(ids) do
-        local ok, record = pcall(api.GetRecord, id)
-        local price = (ok and type(record) == "table") and PickPrice(record) or nil
-
-        if price then
-            local okW, wrote = pcall(gi.Prices.SetScan, id, price, PickSamples(record), PickStamp(record))
-            if okW and wrote then priced = priced + 1 else skipped = skipped + 1 end
-        else
-            skipped = skipped + 1
-        end
-    end
+    local prices = gi.Prices
+    local batch = type(prices.BeginBatch) == "function" and type(prices.EndBatch) == "function"
+    if batch then prices.BeginBatch() end
+    local ok, priced = pcall(WriteQuotes, prices, api, ids)
+    if batch then prices.EndBatch() end
+    if not ok then error(priced, 0) end
+    local skipped = #ids - priced
 
     state.total    = #ids
     state.priced   = priced
@@ -655,14 +663,29 @@ end
 local frame = CreateFrame("Frame")
 local lastBag, lastRecipe = 0, 0
 local syncPending = false
+local waitingForCombat = false
+
+local function TrySync(verbose)
+    if InCombatLockdown and InCombatLockdown() then
+        waitingForCombat = true
+        if verbose then print("|cff77ccffEA2GI|r 将在脱战后同步。") end
+        return
+    end
+    waitingForCombat = false
+    local ok, err = pcall(Sync, verbose)
+    if not ok then
+        state.lastError = tostring(err)
+        LogError(err)
+        if verbose then print("|cff77ccffEA2GI|r 同步失败，输入 /eagib bug 查看诊断。") end
+    end
+end
 
 local function Schedule(delay)
     if syncPending then return end
     syncPending = true
     local function run()
         syncPending = false
-        if InCombatLockdown and InCombatLockdown() then return end
-        pcall(Sync, false)
+        TrySync(false)
     end
     if C_Timer and type(C_Timer.After) == "function" then
         C_Timer.After(delay or 2, run)
@@ -678,6 +701,7 @@ local function RegisterSafe(event)
 end
 
 RegisterSafe("PLAYER_ENTERING_WORLD")
+RegisterSafe("PLAYER_REGEN_ENABLED")
 RegisterSafe("BAG_UPDATE_DELAYED")
 RegisterSafe("AUCTION_HOUSE_CLOSED")
 RegisterSafe("BANKFRAME_OPENED")
@@ -687,6 +711,8 @@ RegisterSafe("TRADE_SKILL_SHOW")
 frame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then
         Schedule(3)
+    elseif event == "PLAYER_REGEN_ENABLED" and waitingForCombat then
+        Schedule(0)
     elseif event == "BAG_UPDATE_DELAYED" then
         local now = time()
         if now - lastBag >= 10 then
@@ -709,9 +735,7 @@ end)
 -- 周期兜底：脱战状态下每 180 秒轻扫一次（平时由开包/关拍卖行/开银行事件即时触发）
 if C_Timer and type(C_Timer.After) == "function" then
     local function Loop()
-        if not (InCombatLockdown and InCombatLockdown()) then
-            pcall(Sync, false)
-        end
+        Schedule(0)
         C_Timer.After(180, Loop)
     end
     C_Timer.After(120, Loop)
@@ -749,7 +773,7 @@ SlashCmdList["EA2GI_BRIDGE"] = function(msg)
         return
     end
 
-    pcall(Sync, true)
+    TrySync(true)
 end
 
 SLASH_EA2GI_BRIDGE1 = "/eagib"

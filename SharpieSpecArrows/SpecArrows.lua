@@ -185,18 +185,31 @@ end
 local verdictCache = {}
 local cacheCount = 0
 local warnedAPI = false
+local lastScoringError
 
 local function WipeCache()
     wipe(verdictCache)
     cacheCount = 0
 end
 
+local scoringRevision
+local function CheckScoringRevision()
+    local revision = MSC and MSC.ScoringRevision
+    if revision ~= scoringRevision then
+        scoringRevision = revision
+        WipeCache()
+    end
+end
+
 -- Returns nil when unknown (item not cached yet), else a table:
 --   { verdict = "UP"/"DOWN"/false, tags = {"UP","UP_HOLY"}, rows = { {tag,diff,pct}, ... } }
 local function Evaluate(link)
+    if issecretvalue and issecretvalue(link) then return false end
     if type(link) ~= "string" or link == "" then return nil end
-    if not (MSC and MSC.CurrentClass and MSC.CurrentClass.Name == "PALADIN") then return nil end
+    if not (MSC and MSC.CurrentClass) then return nil end
+    if MSC.CurrentClass.Name ~= "PALADIN" then return false end
 
+    CheckScoringRevision()
     local cached = verdictCache[link]
     if cached ~= nil then
         if cached == false then return false end   -- asked before, nothing to show
@@ -224,11 +237,12 @@ local function Evaluate(link)
     local rows, tags, anyDown = {}, {}, false
     -- pcall around the whole loop: if a scoring call blows up, the tables
     -- below still get restored instead of leaving SGJ with an empty cache.
-    local okLoop = pcall(function()
+    local firstError
+    local okLoop, loopError = pcall(function()
         for _, row in ipairs(ROWS) do
             local key = (MSC.ResolveTrackedProfile and MSC.ResolveTrackedProfile(row.key)) or row.key
             local fake = FakeTalents(row.role)
-            if fake then MSC.TraitTalentData = fake end
+            MSC.TraitTalentData = fake or originalData
 
             local ok, weights = pcall(MSC.GetWeightsByName, key)
             if ok and weights then
@@ -241,7 +255,11 @@ local function Evaluate(link)
                     elseif diff < -0.01 then
                         anyDown = true
                     end
+                elseif not ok2 then
+                    firstError = firstError or diff
                 end
+            elseif not ok then
+                firstError = firstError or weights
             end
         end
     end)
@@ -249,6 +267,14 @@ local function Evaluate(link)
     MSC.CachedWeightsBySpec = originalWeights
     MSC.TraitTalentData = originalData
     MSC.TalentCache, MSC.TalentCacheLoaded = originalCache, originalLoaded
+    local err = not okLoop and loopError or firstError
+    if err and _G.AddonDebugBoardLog then
+        local message = tostring(err)
+        if message ~= lastScoringError then
+            lastScoringError = message
+            _G.AddonDebugBoardLog(ADDON, message)
+        end
+    end
 
     local result
     if #tags > 0 then
@@ -325,6 +351,7 @@ local OWN_LABEL = "Sharpie 三系箭头"
 local function OnCorner(arrow, details)
     if not (DB and DB.Enabled and DB.BagArrows) then return false end
     local link = details and details.itemLink
+    if issecretvalue and issecretvalue(link) then return false end
     if not link then return false end
     Remember(link)
 
@@ -622,22 +649,40 @@ local function HintsFromItem(link)
 end
 
 local panelQueue = {}
+local queuedLinks = {}
+local queueHead = 1
 local panelTimer = false
+local function QueueItem(link)
+    if queuedLinks[link] or verdictCache[link] ~= nil or not GetItemInfo(link) then return false end
+    if not (MSC and MSC.CurrentClass and MSC.CurrentClass.Name == "PALADIN"
+        and MSC.GetWeightsByName and MSC.GetComparisonSlot and MSC.EvaluateUpgrade) then return false end
+    panelQueue[#panelQueue + 1] = link
+    queuedLinks[link] = true
+    return true
+end
 local RefreshPaperDoll   -- forward declaration (PanelStep calls it)
 local PaintMenuArrows    -- forward declaration (same queue, ItemRack menu)
 
 local function PanelStep()
     panelTimer = false
-    local budget = 6
-    while budget > 0 and #panelQueue > 0 do
-        local link = table.remove(panelQueue, 1)
-        if link and verdictCache[link] == nil then Evaluate(link) end
-        budget = budget - 1
+    if DB and DB.Enabled and (DB.PanelArrows or DB.MenuArrows) then
+        local last = math.min(#panelQueue, queueHead + 5)
+        for i = queueHead, last do
+            local link = panelQueue[i]
+            queuedLinks[link] = nil
+            Evaluate(link)
+        end
+        queueHead = last + 1
+    else
+        queueHead = #panelQueue + 1
     end
-    if #panelQueue > 0 then
+    if queueHead <= #panelQueue then
         panelTimer = true
         C_Timer.After(0.05, PanelStep)
     else
+        wipe(panelQueue)
+        wipe(queuedLinks)
+        queueHead = 1
         RefreshPaperDoll()
         PaintMenuArrows()
     end
@@ -646,9 +691,9 @@ end
 -- Read the bags once: cached items become hints, unknown ones go to the queue.
 local function CollectSlotHints()
     wipe(slotHints)
-    wipe(panelQueue)
     if not (MSC and MSC.GetComparisonSlot) then return false end
 
+    CheckScoringRevision()
     local queued = false
     for bag = 0, 4 do
         local slots = PanelBagSlots(bag)
@@ -657,10 +702,7 @@ local function CollectSlotHints()
             if link then
                 local cached = verdictCache[link]
                 if cached == nil then
-                    if GetItemInfo(link) then       -- data ready, just not scored yet
-                        panelQueue[#panelQueue + 1] = link
-                        queued = true
-                    end
+                    if QueueItem(link) then queued = true end
                 elseif cached ~= false then
                     HintsFromItem(link)
                 end
@@ -751,7 +793,7 @@ PaintMenuArrows = function()
                 -- 套装菜单（id 20）条目是套装名，不是装备
                 if type(entry) == "number" then
                     local link = MenuItemLink(i, entry)
-                    local r = link and Evaluate(link)
+                    local r = link and verdictCache[link]
                     if r and r ~= false and r.verdict then
                         local file, w, h
                         if r.verdict == "DOWN" then
@@ -773,23 +815,27 @@ end
 
 -- 还没算过的候选进同一条分批队列（6 件 / 0.05 秒），避免开菜单时卡住
 local function QueueMenuScoring()
+    if not (DB and DB.Enabled and DB.MenuArrows) then return end
     local irf = _G.ItemRackForever
     if not irf or type(irf.MenuButtons) ~= "table" then return end
     local menu = irf.Menu or {}
+    CheckScoringRevision()
     local added = false
     for i, b in ipairs(irf.MenuButtons) do
         if b and b:IsShown() and i <= #menu and type(menu[i]) == "number" then
             local link = MenuItemLink(i, menu[i])
-            if link and verdictCache[link] == nil and GetItemInfo(link) then
-                panelQueue[#panelQueue + 1] = link
-                added = true
-            end
+            if link and QueueItem(link) then added = true end
         end
     end
     if added and not panelTimer then
         panelTimer = true
         C_Timer.After(0.05, PanelStep)
     end
+end
+
+local function RefreshMenuArrows()
+    QueueMenuScoring()
+    PaintMenuArrows()
 end
 
 local menuHooked = false
@@ -799,14 +845,7 @@ local function HookItemRackMenu()
     if type(irf) ~= "table" or type(irf.BuildMenu) ~= "function" then return end
     menuHooked = true
     -- BuildMenu 末尾会 Show 菜单，hook 后回调时按钮已经摆好
-    hooksecurefunc(irf, "BuildMenu", function()
-        if not (DB and DB.Enabled and DB.MenuArrows) then
-            PaintMenuArrows()          -- 关掉时统一清掉旧箭头
-            return
-        end
-        PaintMenuArrows()
-        QueueMenuScoring()
-    end)
+    hooksecurefunc(irf, "BuildMenu", RefreshMenuArrows)
 end
 
 -- -------------------------------------------------------------
@@ -911,6 +950,7 @@ local function QueueRefresh()
         BagRefresh()
         UpdateRollArrows()
         RefreshPaperDoll()
+        RefreshMenuArrows()
     end)
 end
 
@@ -951,7 +991,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     -- this go" answer needs a refresh (cheap, no cache wipe).
     if event == "BAG_UPDATE_DELAYED" then
         RefreshPaperDoll()
-        PaintMenuArrows()
+        RefreshMenuArrows()
         return
     end
 
@@ -1103,6 +1143,8 @@ SlashCmdList["SHARPIESPECARROWS"] = function(msg)
         WipeCache()
         BagRefresh()
         UpdateRollArrows()
+        RefreshPaperDoll()
+        RefreshMenuArrows()
         print("|cff00ccff[三系箭头]|r " .. (DB.Enabled and "开" or "关"))
         return
     end
@@ -1112,7 +1154,7 @@ SlashCmdList["SHARPIESPECARROWS"] = function(msg)
     if msg == "roll off" then DB.RollArrows = false UpdateRollArrows() return end
     if msg == "panel on" then DB.PanelArrows = true RefreshPaperDoll() return end
     if msg == "panel off" then DB.PanelArrows = false RefreshPaperDoll() return end
-    if msg == "menu on" then DB.MenuArrows = true PaintMenuArrows() return end
+    if msg == "menu on" then DB.MenuArrows = true RefreshMenuArrows() return end
     if msg == "menu off" then DB.MenuArrows = false PaintMenuArrows() return end
     if msg == "tip on" then DB.TooltipLine = true return end
     if msg == "tip off" then DB.TooltipLine = false return end

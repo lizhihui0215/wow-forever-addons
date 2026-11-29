@@ -16,8 +16,8 @@ WOW/
 ├── EA2GIBridge/               # EasyAuction → GearInsight 价格桥
 ├── GI_BaganatorCompat/        # GI 清背包按钮 · Baganator 兼容层
 ├── EA_ShiftTotal/             # EasyAuction 括号总价（真身，实际放 EasyAuction/ 下）
-├── SharpieSpecArrows/         # Sharpie 三系箭头（真身，实际放 SharpiesGearJudge/ 下）
-├── SharpieOffspecToast/       # 副天赋拾取蓝框提示（真身，实际放 SharpiesGearJudge/ 下）
+├── SharpieSpecArrows/         # Sharpie 三系箭头（独立一级插件）
+├── SharpieOffspecToast/       # 副天赋拾取蓝框提示（独立一级插件）
 ├── SharpieLevelWeights/       # 练级权重矫正（护甲/敏捷/抗性）
 ├── MyCNLocale/                # 汉化框架总控
 ├── MyCNLocale_BuyEmAll/       # 汉化 · 批量购买助手
@@ -45,8 +45,8 @@ cd /Users/lizhihui/Workspace/WOW
 ./install.sh             # 备份同名目录后部署到客户端
 ```
 
-脚本会自动处理两条软链结构，把被覆盖的旧目录备份到
-`~/Documents/WoW插件备份/<时间>-install/`（用相对路径命名，一级软链与父插件内真身不会重名）。
+脚本会跳过内容已一致的目录，处理 EA_ShiftTotal 的一级软链，并把被替换的目录备份到
+`~/Documents/WoW插件备份/<时间>-install.<唯一后缀>/`。旧目录和软链的备份使用不同名称。
 
 常用参数：
 
@@ -125,14 +125,14 @@ ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 
 ```bash
 cd /Users/lizhihui/Workspace/WOW
-./sync.sh --check   # 只看差异和游戏侧存在性
+./sync.sh --check   # 检查仓库状态、客户端文件差异和一级软链
 ./sync.sh           # 游戏 → 仓库 → commit → push
 ```
 
-- 以**客户端里的文件**为准：`sync.sh` 把 `AddOns` 里的最新版本覆盖回仓库，自动处理两个嵌套真身的路径
+- 在客户端中调试后，`sync.sh` 把 `AddOns` 里的新版本覆盖回仓库，自动识别 EA_ShiftTotal 的树状路径
 - 无变化会跳过提交；不想推送加 `--no-push`，自定义提交信息加 `-m "..."`
 - 反过来在仓库里改完，用 `./install.sh` 部署回客户端
-- 两边拉完跑 `./verify-sync.sh` 校验：17 个模块逐个 `diff`，返回非 0 表示仍有差异，必须拉平才算完成
+- 两边拉完跑 `./verify-sync.sh` 校验 20 个模块的内容和 EA_ShiftTotal 的一级软链
 
 ## 卸载
 

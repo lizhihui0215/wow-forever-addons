@@ -1,6 +1,6 @@
 -- GI_BaganatorCompat.lua
 -- 独立兼容层：GI BagButtons 的原生名单按「精确帧名 + 皮肤后缀」匹配，漏了 blizzard_black 等皮肤；
--- 这里按帧名通配扫描 Baganator 背包帧，复用 GI 自己的 Attach / 摆放逻辑把按钮挂上。
+-- 通过 Baganator 的皮肤接口发现背包帧，复用 GI 的 Attach / 摆放逻辑。
 -- 只读 GI 暴露的 _G.GearInsightForever.BagButtons，不改 GearInsight / Baganator 任何原文件。
 
 local ADDON = ...
@@ -85,15 +85,17 @@ local function frameParent(f)
     return ok and p or nil
 end
 
+local function HasBackpackPrefix(name)
+    for _, prefix in ipairs(BACKPACK_PREFIXES) do
+        if name:sub(1, #prefix) == prefix then return true end
+    end
+    return false
+end
+
 local function IsBackpackFrame(f)
     if type(f) ~= "table" then return false end
     if type(f.HookScript) ~= "function" or type(f.IsShown) ~= "function" then return false end
-    local nm = nameOf(f)
-    local pref
-    for _, p in ipairs(BACKPACK_PREFIXES) do
-        if nm:sub(1, #p) == p then pref = p break end
-    end
-    if not pref then return false end
+    if not HasBackpackPrefix(nameOf(f)) then return false end
     -- 只认挂在 UIParent 下的顶层背包视图帧，不挂到背景 / 按钮 / 图标等子控件。
     local parent = frameParent(f)
     return parent == UIParent or parent == nil
@@ -104,33 +106,85 @@ end
 ----------------------------------------------------------------------
 local attached = 0
 local errors = {}
+local hosts = {}
+local skinAPI
+local Schedule
 
-local function EnsureLOD(g, BB)
-    -- 清背包 / 卖垃圾是按需加载：没打开过时 HasTrash/HasSell 为假，Attach 会直接跳过。
-    -- 这里主动预载一次，失败也不影响后续重试。
+local function RecordError(err)
+    local message = s(err)
+    if errors[#errors] == message then return end
+    if #errors >= 10 then table.remove(errors, 1) end
+    errors[#errors + 1] = message
+    if _G.AddonDebugBoardLog then _G.AddonDebugBoardLog(ADDON, message) end
+end
+
+local function EnsureLOD(g)
     if g and type(g.BagLoad) == "function" then
-        pcall(g.BagLoad, true)
+        local ok, err = pcall(g.BagLoad, true)
+        if not ok then RecordError(err) end
+    end
+end
+
+local function RememberHost(host)
+    if hosts[host] or not IsBackpackFrame(host) then return end
+    hosts[host] = true
+    host:HookScript("OnShow", function(self)
+        local _, BB = GI()
+        if BB and BB.byHost and not BB.byHost[self] then Schedule() end
+    end)
+end
+
+local function OnSkinFrame(details)
+    if details.regionType == "ButtonFrame" and details.region then
+        RememberHost(details.region)
+        if hosts[details.region] then Schedule() end
+    end
+end
+
+local function DiscoverHosts()
+    local baganator = _G.Baganator
+    local skins = baganator and baganator.API and baganator.API.Skins
+    if skins and type(skins.GetAllFrames) == "function" and type(skins.RegisterListener) == "function" then
+        if skinAPI ~= skins then
+            skins.RegisterListener(OnSkinFrame)
+            skinAPI = skins
+            for _, details in ipairs(skins.GetAllFrames() or {}) do
+                if details.regionType == "ButtonFrame" and details.region then RememberHost(details.region) end
+            end
+        end
+    elseif baganator or AddonLoaded("Baganator") then
+        for name, host in pairs(_G) do
+            if type(name) == "string" and HasBackpackPrefix(name) then RememberHost(host) end
+        end
     end
 end
 
 local function ScanWild()
+    DiscoverHosts()
     local g, BB = GI()
-    if not BB then return end
-    EnsureLOD(g, BB)
-    local def = BaganatorDef(BB)
-    -- 先按全局变量名 k 过滤前缀，彻底避免对 _G 里数万张表逐个 pcall(GetName)
-    for k, f in pairs(_G) do
-        if type(k) == "string" and (k:sub(1, 37) == "Baganator_SingleViewBackpackViewFrame" or k:sub(1, 39) == "Baganator_CategoryViewBackpackViewFrame") then
-            if IsBackpackFrame(f) and not BB.byHost[f] then
-                local ok, err = pcall(BB.Attach, f, def)
-                if ok then
-                    attached = attached + 1
-                else
-                    errors[#errors + 1] = nameOf(f) .. ": " .. s(err)
-                end
+    if not BB or not BB.byHost or type(BB.Attach) ~= "function" then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if BB.Opt and not BB.Opt("show") then return end
+
+    local def
+    for host in pairs(hosts) do
+        if not BB.byHost[host] then
+            if not def then
+                EnsureLOD(g)
+                def = BaganatorDef(BB)
+            end
+            if not BB.byHost[host] then
+                local ok, set = pcall(BB.Attach, host, def)
+                if not ok then RecordError(nameOf(host) .. ": " .. s(set))
+                elseif set then attached = attached + 1 end
             end
         end
     end
+end
+
+local function Scan()
+    local ok, err = pcall(ScanWild)
+    if not ok then RecordError(err) end
 end
 
 ----------------------------------------------------------------------
@@ -195,7 +249,6 @@ local function CollectReport()
         return table.concat(L, "\n")
     end
 
-    EnsureLOD(g, BB)
     add("BB.HOSTS 数=", #(BB.HOSTS or {}))
     local hasDef = false
     for _, d in ipairs(BB.HOSTS or {}) do
@@ -356,41 +409,37 @@ end
 local frame = CreateFrame("Frame")
 local scheduled = false
 
-local function Schedule()
+local function RunScheduled()
+    scheduled = false
+    Scan()
+end
+
+Schedule = function()
     if scheduled then return end
     scheduled = true
-    local function run()
-        scheduled = false
-        pcall(ScanWild)
-    end
-    if C_Timer and C_Timer.After then C_Timer.After(0.5, run) else run() end
+    if C_Timer and C_Timer.After then C_Timer.After(0.15, RunScheduled) else RunScheduled() end
 end
 
 for _, e in ipairs({
-    "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "MERCHANT_SHOW",
-    "MERCHANT_CLOSED", "PLAYER_REGEN_ENABLED",
+    "ADDON_LOADED", "PLAYER_LOGIN", "MERCHANT_SHOW", "PLAYER_REGEN_ENABLED",
 }) do
     pcall(frame.RegisterEvent, frame, e)
 end
-frame:SetScript("OnEvent", function() Schedule() end)
-
--- 仅在尚未挂载成功前以 3 秒节流补扫，挂上任意背包帧后立即停掉 OnUpdate（后续由开包事件驱动）
-local acc = 0
-frame:SetScript("OnUpdate", function(self, dt)
-    acc = acc + (dt or 0)
-    if acc < 3 then return end
-    acc = 0
-    pcall(ScanWild)
-    if attached > 0 then
-        self:SetScript("OnUpdate", nil)
+frame:SetScript("OnEvent", function(_, event, name)
+    if event ~= "ADDON_LOADED" or name == "Baganator" or name == "GearInsight_Forever" then
+        Schedule()
     end
 end)
+
+local function DiscoverLegacyOnOpen()
+    if not skinAPI then Schedule() end
+end
 
 for _, fn in ipairs({
     "ToggleAllBags", "OpenAllBags", "ToggleBackpack", "OpenBackpack", "ToggleBag",
 }) do
     if type(rawget(_G, fn)) == "function" and type(hooksecurefunc) == "function" then
-        pcall(hooksecurefunc, _G[fn], function() Schedule() end)
+        pcall(hooksecurefunc, fn, DiscoverLegacyOnOpen)
     end
 end
 
@@ -404,7 +453,7 @@ SlashCmdList["GI_BAGANATOR_COMPAT"] = function(msg)
         return
     end
     if cmd == "bug" or cmd == "report" or cmd == "报告" then
-        pcall(ScanWild)
+        Scan()
         local ok, text = pcall(CollectReport)
         if ok then Deliver(text) else Deliver("报告生成失败: " .. s(text)) end
         return
@@ -414,7 +463,7 @@ SlashCmdList["GI_BAGANATOR_COMPAT"] = function(msg)
         print(TAG .. " GearInsight 还没加载。")
         return
     end
-    pcall(ScanWild)
+    Scan()
     print(TAG .. " 补扫完成，累计挂载背包帧 " .. attached .. " 个；/gibc status 看诊断，/gibc bug 写 BugSack。")
 end
 SLASH_GI_BAGANATOR_COMPAT1 = "/gibc"

@@ -255,27 +255,26 @@ local function TranslateOpenMenus()
     end
 end
 
+local FRAME_NAMES = {
+    "LFGParentFrame", "LFGBrowseFrame", "LFGListingFrame", "LFGEnhancedOptionsFrame",
+    "LFGEnhancedBrowseTooltip", "LFGHowItShouldBeNativeConfirm", "LFGInvitePopup",
+    "LFGHowItShouldBeTutorialBubble",
+}
+local POPUP_NAMES = { "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4" }
+
 local function TranslateAllLFG()
+    if InCombatLockdown and InCombatLockdown() then return end
     local translatedAny = false
-    for _, name in ipairs({
-        "LFGParentFrame",
-        "LFGBrowseFrame",
-        "LFGListingFrame",
-        "LFGEnhancedOptionsFrame",
-        "LFGEnhancedBrowseTooltip",
-        "LFGHowItShouldBeNativeConfirm",
-        "LFGInvitePopup",
-        "LFGHowItShouldBeTutorialBubble",
-    }) do
+    for _, name in ipairs(FRAME_NAMES) do
         local f = _G[name]
-        if f and f:IsShown() then
+        if f and f:IsVisible() then
             Hub.TranslateFrame(f, EXACT, PREFIX)
             translatedAny = true
         end
     end
     -- LFG 主题组队邀请弹窗挂在 StaticPopup1..4 (which == "PARTY_INVITE") 上
-    for i = 1, 4 do
-        local sp = _G["StaticPopup" .. i]
+    for _, name in ipairs(POPUP_NAMES) do
+        local sp = _G[name]
         if sp and sp:IsShown() and sp.which == "PARTY_INVITE" then
             Hub.TranslateFrame(sp, EXACT, PREFIX)
             translatedAny = true
@@ -289,16 +288,21 @@ local function TranslateAllLFG()
     end
 end
 
--- Lightweight throttled updater: only discovers newly created child rows/popups while LFG is open (skipped in combat)
 local driver = CreateFrame("Frame")
-local acc = 0
-driver:SetScript("OnUpdate", function(_, elapsed)
-    acc = acc + elapsed
-    if acc < 0.60 then return end
-    acc = 0
-    if InCombatLockdown and InCombatLockdown() then return end
+local ticker
+local pending = false
+
+local function RunDeferredTranslation()
+    pending = false
     TranslateAllLFG()
-end)
+end
+
+local function ScheduleTranslation()
+    if pending then return end
+    pending = true
+    C_Timer.After(0, TranslateAllLFG)
+    C_Timer.After(0.1, RunDeferredTranslation)
+end
 
 local tutorialHooked = false
 local function HookTutorial()
@@ -317,12 +321,19 @@ local function HookTutorial()
 end
 
 pcall(driver.RegisterEvent, driver, "PLAYER_LOGIN")
+pcall(driver.RegisterEvent, driver, "ADDON_LOADED")
+pcall(driver.RegisterEvent, driver, "PLAYER_REGEN_ENABLED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULT_UPDATED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_ACTIVE_ENTRY_UPDATE")
 pcall(driver.RegisterEvent, driver, "PARTY_INVITE_REQUEST")
-driver:SetScript("OnEvent", function()
+driver:SetScript("OnEvent", function(_, event, name)
+    if event == "ADDON_LOADED" and name ~= "LFG - How It Should Be" then return end
+    if not _G.LFGEnhanced then return end
     HookTutorial()
-    C_Timer.After(0, TranslateAllLFG)
-    C_Timer.After(0.1, TranslateAllLFG)
+    if not ticker then
+        ticker = C_Timer.NewTicker(0.60, TranslateAllLFG)
+        driver:UnregisterEvent("ADDON_LOADED")
+    end
+    ScheduleTranslation()
 end)

@@ -200,8 +200,7 @@ local function VendorUnit(link, itemID)
         if ok then price = p end
     end
     if type(price) ~= "number" and GetItemInfo then
-        local ok, _, _, _, _, _, _, _, _, _, p = pcall(GetItemInfo, link or itemID)
-        if ok then price = p end
+        price = select(12, pcall(GetItemInfo, link or itemID))
     end
     price = tonumber(price)
     return (price and price > 0) and price or nil
@@ -210,17 +209,19 @@ end
 ------------------------------------------------------------
 -- 报价：先解析变体键，再退回纯 itemID
 ------------------------------------------------------------
-local function QuoteFor(itemID)
-    local api = _G.EasyAuctionAPI
+local function QuoteFor(itemID, readyAPI)
+    local api = readyAPI or _G.EasyAuctionAPI
     if not api then return nil, "no-api" end
-    local okReady, ready = pcall(api.IsReady)
-    if not okReady then return nil, "IsReady-报错" end
-    if not ready then return nil, "not-ready" end
+    if not readyAPI then
+        local okReady, ready = pcall(api.IsReady)
+        if not okReady then return nil, "IsReady-报错" end
+        if not ready then return nil, "not-ready" end
+    end
 
     local key
     if api.ResolveItemKey then
         local okKey, k = pcall(api.ResolveItemKey, itemID)
-        if okKey and type(k) == "string" then key = k end
+        if okKey and (type(k) == "string" or type(k) == "table") then key = k end
     end
 
     local quote, err
@@ -231,6 +232,7 @@ local function QuoteFor(itemID)
     if not quote and api.GetLatest then
         local ok, q, e = pcall(api.GetLatest, itemID)
         if ok then quote, err = q, e end
+        if quote then key = itemID end
     end
     return quote, err or "no-data", key
 end
@@ -272,7 +274,7 @@ local function BuildContext(tooltip)
     end
 
     local _, link = tooltip:GetItem()
-    if not link then
+    if (issecretvalue and issecretvalue(link)) or not link then
         stats.skipNoLink = stats.skipNoLink + 1
         return nil, "no-link"
     end
@@ -285,7 +287,7 @@ local function BuildContext(tooltip)
     local count = CountFor(itemID)
     if count <= 0 then
         stats.skipZeroCount = stats.skipZeroCount + 1
-        Note("背包含数为 0 id=%s", itemID)
+        if WATCH then Note("背包含数为 0 id=%s", itemID) end
         return nil, "count-0"
     end
 
@@ -298,10 +300,10 @@ local function BuildContext(tooltip)
     end
 
     -- 拍卖税后总价
-    local quote, err, key = QuoteFor(itemID)
+    local quote, err, key = QuoteFor(itemID, api)
     if not quote or not quote.price or quote.price <= 0 then
         stats.skipNoData = stats.skipNoData + 1
-        Note("no-data id=%s err=%s key=%s", itemID, tostring(err), tostring(key))
+        if WATCH then Note("no-data id=%s err=%s key=%s", itemID, tostring(err), tostring(key)) end
     else
         local cut = 0.05
         local settings = SettingsSafe()
@@ -311,7 +313,7 @@ local function BuildContext(tooltip)
         ctx.auctionTotal = math.floor(ctx.netUnit * count)
         ctx.key = key
         if api.IsStale then
-            local okStale, stale = pcall(api.IsStale, itemID)
+            local okStale, stale = pcall(api.IsStale, key or itemID)
             if okStale then ctx.stale = stale end
         end
     end
@@ -323,6 +325,7 @@ end
 -- 行匹配：返回 "vendor" / "auction" / nil
 ------------------------------------------------------------
 local function MatchLabel(rawText)
+    if issecretvalue and issecretvalue(rawText) then return nil end
     local t = StripCodes(rawText)
     t = t:gsub("^»%s*", ""):gsub("%s+$", "")
     if t == "卖店价" then return "vendor" end
@@ -343,7 +346,9 @@ end
 
 local function AnnotateRight(rightFs, totalCopper, stale)
     if not rightFs or not rightFs.GetText then return false end
-    local original = StripAnnotated(rightFs:GetText() or "")
+    local current = rightFs:GetText()
+    if issecretvalue and issecretvalue(current) then return false end
+    local original = StripAnnotated(current)
     if totalCopper and totalCopper > 0 then
         local seg = string.format(" |cff%s%s%s%s|r",
             ANNOT_COLOR, ANNOT_OPEN, MoneyString(totalCopper), ANNOT_CLOSE)
@@ -358,9 +363,11 @@ end
 
 -- 延迟重跑标记：主插件价格行晚于本插件 PostCall 写入时，下一帧补标一次
 local rerunning = setmetatable({}, { __mode = "k" })
+local SafeAnnotate
 
-local function AnnotateTooltip(tooltip)
+local function AnnotateTooltip(tooltip, isRetry)
     if DB and DB.on == false then return end
+    if tooltip.IsForbidden and tooltip:IsForbidden() then return end
 
     local ctx, reason = BuildContext(tooltip)
     if not ctx then
@@ -393,15 +400,26 @@ local function AnnotateTooltip(tooltip)
 
     if hitVendor or hitAuction then
         stats.annotated = stats.annotated + 1
-    elseif not rerunning[tooltip] and C_Timer and C_Timer.After then
+    end
+    local missingLine = (ctx.vendorTotal and not hitVendor) or (ctx.auctionTotal and not hitAuction)
+    if missingLine and not isRetry and not rerunning[tooltip] and C_Timer and C_Timer.After then
         -- 主插件行可能还没写完，下一帧补标；只补一次，避免死循环
         rerunning[tooltip] = true
         C_Timer.After(0, function()
             rerunning[tooltip] = nil
             if tooltip.IsShown and tooltip:IsShown() then
-                pcall(AnnotateTooltip, tooltip)
+                SafeAnnotate(tooltip, true)
             end
         end)
+    end
+end
+
+SafeAnnotate = function(tooltip, isRetry)
+    local ok, err = pcall(AnnotateTooltip, tooltip, isRetry)
+    if not ok then
+        stats.errors = stats.errors + 1
+        Note("AnnotateTooltip 异常：%s", tostring(err))
+        if _G.AddonDebugBoardLog then _G.AddonDebugBoardLog(ADDON, tostring(err)) end
     end
 end
 
@@ -424,11 +442,7 @@ local function HookTooltip(tt)
     end
     local handler = function(frame)
         stats.events = stats.events + 1
-        local ok, err = pcall(AnnotateTooltip, frame)
-        if not ok then
-            stats.errors = stats.errors + 1
-            Note("AnnotateTooltip 异常：%s", tostring(err))
-        end
+        SafeAnnotate(frame)
     end
     local ok, err = pcall(function()
         tt:HookScript("OnTooltipSetItem", handler)
@@ -456,11 +470,7 @@ local function RegisterProcessor()
         TDP.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
             if not tooltip then return end
             stats.events = stats.events + 1
-            local okA, errA = pcall(AnnotateTooltip, tooltip)
-            if not okA then
-                stats.errors = stats.errors + 1
-                Note("AnnotateTooltip 异常：%s", tostring(errA))
-            end
+            SafeAnnotate(tooltip)
         end)
     end)
     if not ok then
@@ -831,7 +841,7 @@ FRAME:RegisterEvent("MODIFIER_STATE_CHANGED")
 FRAME:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
-            EA_ShiftTotalDB = EA_ShiftTotalDB or {}
+            if type(EA_ShiftTotalDB) ~= "table" then EA_ShiftTotalDB = {} end
             DB = EA_ShiftTotalDB
             if DB.on == nil then DB.on = true end
             WATCH = DB.watch == true
