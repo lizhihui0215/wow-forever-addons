@@ -47,6 +47,8 @@ local EXACT = {
     ["Player information"] = "玩家信息",
     ["Group details unavailable"] = "队伍详情不可用",
     ["Player details are unavailable."] = "玩家详情不可用。",
+    ["No matching current listing is available. You can still respond below."] = "未找到匹配的当前招募信息，你仍可在下方回应此邀请。",
+    ["No matching current listing is available. You can still choose your role and respond below."] = "未找到匹配的当前招募信息，你仍可在下方选择职责并回应此邀请。",
     ["Roster unavailable"] = "成员名单不可用",
     ["Dungeon Finder group"] = "地下城查找器队伍",
     ["Group Finder"] = "寻求组队",
@@ -191,6 +193,9 @@ local PREFIX = {
     { "^Displaying ", "正在显示 " },
     { "^Hiding ", "已隐藏 " },
     { "^No filter for ", "未筛选 " },
+    { "^(|c%x%x%x%x%x%x%x%x)Playstyle:(|r)%s*Unavailable$", "%1玩法风格：%2 不可用" },
+    { "^(|c%x%x%x%x%x%x%x%x)Playstyle:(|r)%s*(.+)$", "%1玩法风格：%2 %3" },
+    { "^(|c%x%x%x%x%x%x%x%x.-:|r)%s*Unavailable$", "%1 不可用" },
     { " %(you%)$", " (你)" },
 }
 
@@ -218,10 +223,19 @@ local function TranslateAllLFG()
         "LFGEnhancedOptionsFrame",
         "LFGEnhancedBrowseTooltip",
         "LFGHowItShouldBeNativeConfirm",
+        "LFGInvitePopup",
     }) do
         local f = _G[name]
         if f and f:IsShown() then
             Hub.TranslateFrame(f, EXACT, PREFIX)
+            translatedAny = true
+        end
+    end
+    -- LFG 主题组队邀请弹窗挂在 StaticPopup1..4 (which == "PARTY_INVITE") 上
+    for i = 1, 4 do
+        local sp = _G["StaticPopup" .. i]
+        if sp and sp:IsShown() and sp.which == "PARTY_INVITE" then
+            Hub.TranslateFrame(sp, EXACT, PREFIX)
             translatedAny = true
         end
     end
@@ -233,7 +247,7 @@ local function TranslateAllLFG()
     end
 end
 
--- Lightweight throttled updater: only does work while LFG or its Options window is actually open
+-- Lightweight throttled updater: only does work while LFG or its Options/Invite popup is actually open
 local driver = CreateFrame("Frame")
 local acc = 0
 driver:SetScript("OnUpdate", function(_, elapsed)
@@ -243,10 +257,12 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     TranslateAllLFG()
 end)
 
-driver:RegisterEvent("PLAYER_LOGIN")
-driver:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
-driver:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
-driver:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+pcall(driver.RegisterEvent, driver, "PLAYER_LOGIN")
+pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULT_UPDATED")
+pcall(driver.RegisterEvent, driver, "LFG_LIST_ACTIVE_ENTRY_UPDATE")
+pcall(driver.RegisterEvent, driver, "PARTY_INVITE_REQUEST")
 driver:SetScript("OnEvent", function()
     C_Timer.After(0, TranslateAllLFG)
+    C_Timer.After(0.1, TranslateAllLFG)
 end)
