@@ -659,8 +659,8 @@ local AUDIT_FINDINGS = {
     "升级保留 · 全部自建插件位于 AddOns 一级独立目录。EasyAuction 总价提示已迁出主插件目录。第三方升级后，重新加载界面并检查下方接口与当前版本。",
     "Questie 兼容 · 找怪读取内部追踪行与刷怪数据。升级后复查任务行复用、目标完成和战斗后恢复；接口缺少时停用挂接，数据结构变化时可能无法定位。",
     "主插件影响 · 三系箭头的背包与掷骰接管可在会话内关闭。练级权重、拍卖价桶和部分汉化调整主插件的内存行为，适配主插件新版时需复查。",
-    "帧耗时 · /ahprofit 的排名计算仍由 EasyAuction 同步执行，随后才分帧导出。先记录大型市场执行排名的峰值，决定是否需要主插件提供可分批的排名接口。",
-    "后台刷新 · 组队汉化低频检查面板状态。可在测出明显峰值后按可见性启停；Questie 找怪按事件刷新，优先实测任务列表更新、战斗与姓名板大量出现的场景。",
+    "帧耗时 · /ahprofit 在已验证的 EasyAuction 版本分批分析配方和读取市场。其他版本沿用主插件排名。报告记录最近一次导出的路径和帧耗时。",
+    "后台刷新 · 组队汉化关闭界面或进入战斗时停止活跃刷新，保留低频发现延迟加载的窗口。Questie 找怪按事件刷新。",
     "调试 · 报告包含本次会话自建与第三方异常。用插件版本、出错时的操作和调用堆栈一起定位，帧率和耗时为当前会话观测值。",
 }
 
@@ -746,6 +746,10 @@ local function AddAuditDetails(lines)
     if type(_G.QuestieMobFocusStatus) == "function" then
         local ok, status = pcall(_G.QuestieMobFocusStatus)
         lines[#lines + 1] = "Questie 找怪 · " .. (ok and tostring(status) or "状态读取失败")
+    end
+    if type(_G.AHProfitExportStatus) == "function" then
+        local ok, status = pcall(_G.AHProfitExportStatus)
+        lines[#lines + 1] = "拍卖导出 · " .. (ok and tostring(status) or "状态读取失败")
     end
     lines[#lines + 1] = ""
     AddMapDiagnostics(lines)

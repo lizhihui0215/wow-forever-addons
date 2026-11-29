@@ -6,6 +6,9 @@
 
 ### 修复与优化
 
+- **AHProfitExport** —— 已核验的 EasyAuction 20261126.1 改为分帧分析指定专业，遍历市场时同步保留配方产物的最新报价，复用相同市场记录和历史数据。其他版本继续调用 EasyAuction 原排名。市场切换或数据更新时取消本次导出，保留上次结果；`/adb audit` 可查看导出路径和单帧峰值。
+- **MyCNLocale_LFG** —— 仅在组队窗口或邀请弹窗可见且脱战时运行活跃刷新，关闭界面后以低频检查延迟创建的窗口。
+
 - **EA_ShiftTotal** —— 迁为 `AddOns` 一级独立插件并显式声明 EasyAuction 依赖。安装脚本先落盘独立模块，再备份旧软链和旧子目录。回滚旧布局时，将备份 `EasyAuction__EA_ShiftTotal` 放回 EasyAuction 下并恢复原一级相对软链。
 - **第三方兼容性** —— 调试台手动模式跳过聊天和 `print` 挂接，自动模式改用安全后置挂接；`/adb audit` 附上主插件版本和关键接口状态。组队汉化只处理自己的菜单和提示框，SilverDragon 汉化失败时仍将原设置表交回给 AceConfig。三系箭头用安全后置挂接补 tooltip，Baganator 未启用三系角标时保留 Sharpie 原角标。Questie 找怪遇到缺失接口或变更的数据形状时跳过相应功能。
 

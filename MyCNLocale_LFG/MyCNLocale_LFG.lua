@@ -274,46 +274,73 @@ end
 
 local POPUP_NAMES = { "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4" }
 
-local function TranslateAllLFG()
-    if InCombatLockdown and InCombatLockdown() then return end
-    local translatedAny = false
-    for _, name in ipairs(FRAME_NAMES) do
-        local f = _G[name]
-        if f and f:IsVisible() then
-            Hub.TranslateFrame(f, EXACT, PREFIX)
-            translatedAny = true
+local driver = CreateFrame("Frame")
+local visibleTicker, discoveryTicker
+local pending = false
+local watchedFrames = setmetatable({}, { __mode = "k" })
+local ScheduleTranslation
+
+local function TranslateFrames(names, invitesOnly)
+    local visible = false
+    for _, name in ipairs(names) do
+        local frame = _G[name]
+        if frame and (not frame.IsForbidden or not frame:IsForbidden()) then
+            if not invitesOnly and not watchedFrames[frame] and frame.HookScript then
+                frame:HookScript("OnShow", ScheduleTranslation)
+                frame:HookScript("OnHide", ScheduleTranslation)
+                watchedFrames[frame] = true
+            end
+            local shown = (not invitesOnly and frame:IsVisible())
+                or (invitesOnly and frame.which == "PARTY_INVITE" and frame:IsShown())
+            if shown then
+                Hub.TranslateFrame(frame, EXACT, PREFIX)
+                visible = true
+            end
         end
     end
-    -- LFG 主题组队邀请弹窗挂在 StaticPopup1..4 (which == "PARTY_INVITE") 上
-    for _, name in ipairs(POPUP_NAMES) do
-        local sp = _G[name]
-        if sp and sp:IsShown() and sp.which == "PARTY_INVITE" then
-            Hub.TranslateFrame(sp, EXACT, PREFIX)
-            translatedAny = true
-        end
-    end
-    if translatedAny then
-        TranslateOpenMenus()
-        if _G.GameTooltip and _G.GameTooltip:IsShown() and _G.GameTooltip.GetOwner
-            and IsLFGOwner(_G.GameTooltip:GetOwner()) then
-            Hub.TranslateFrame(_G.GameTooltip, EXACT, PREFIX)
-        end
+    return visible
+end
+
+local function StopVisibleTicker()
+    if visibleTicker then
+        visibleTicker:Cancel()
+        visibleTicker = nil
     end
 end
 
-local driver = CreateFrame("Frame")
-local ticker
-local pending = false
+local function RefreshVisible()
+    if InCombatLockdown and InCombatLockdown() then
+        StopVisibleTicker()
+        return
+    end
+    local finderShown = TranslateFrames(FRAME_NAMES)
+    local inviteShown = TranslateFrames(POPUP_NAMES, true)
+    if not finderShown and not inviteShown then
+        StopVisibleTicker()
+        return
+    end
+    TranslateOpenMenus()
+    if _G.GameTooltip and _G.GameTooltip:IsShown() and _G.GameTooltip.GetOwner
+        and IsLFGOwner(_G.GameTooltip:GetOwner()) then
+        Hub.TranslateFrame(_G.GameTooltip, EXACT, PREFIX)
+    end
+    if not visibleTicker then visibleTicker = C_Timer.NewTicker(0.60, RefreshVisible) end
+end
+
+local function DiscoverFrames()
+    if not visibleTicker then RefreshVisible() end
+end
 
 local function RunDeferredTranslation()
     pending = false
-    TranslateAllLFG()
+    RefreshVisible()
 end
 
-local function ScheduleTranslation()
+ScheduleTranslation = function()
+    if InCombatLockdown and InCombatLockdown() then return end
     if pending then return end
     pending = true
-    C_Timer.After(0, TranslateAllLFG)
+    C_Timer.After(0, RefreshVisible)
     C_Timer.After(0.1, RunDeferredTranslation)
 end
 
@@ -333,19 +360,37 @@ local function HookTutorial()
     end
 end
 
+local watchedOptions
+local function WatchOptions(options)
+    if type(options) ~= "table" or watchedOptions == options then return end
+    watchedOptions = options
+    for _, method in ipairs({ "Show", "Toggle" }) do
+        if type(options[method]) == "function" then
+            hooksecurefunc(options, method, ScheduleTranslation)
+        end
+    end
+end
+
 pcall(driver.RegisterEvent, driver, "PLAYER_LOGIN")
 pcall(driver.RegisterEvent, driver, "ADDON_LOADED")
+pcall(driver.RegisterEvent, driver, "PLAYER_REGEN_DISABLED")
 pcall(driver.RegisterEvent, driver, "PLAYER_REGEN_ENABLED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULT_UPDATED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_ACTIVE_ENTRY_UPDATE")
 pcall(driver.RegisterEvent, driver, "PARTY_INVITE_REQUEST")
 driver:SetScript("OnEvent", function(_, event, name)
+    if event == "PLAYER_REGEN_DISABLED" then
+        StopVisibleTicker()
+        return
+    end
     if event == "ADDON_LOADED" and name ~= "LFG - How It Should Be" then return end
     if not _G.LFGEnhanced then return end
     HookTutorial()
-    if not ticker then
-        ticker = C_Timer.NewTicker(0.60, TranslateAllLFG)
+    WatchOptions(_G.LFGEnhanced.Options)
+    if not discoveryTicker then
+        -- Lazy options and UI rebuilt by other addons still get discovered with the finder closed.
+        discoveryTicker = C_Timer.NewTicker(2.5, DiscoverFrames)
         driver:UnregisterEvent("ADDON_LOADED")
     end
     ScheduleTranslation()
