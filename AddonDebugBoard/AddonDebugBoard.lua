@@ -404,7 +404,7 @@ local function DepText(name)
     local parts = {}
     for i = 1, #deps do
         local d = deps[i]
-        parts[#parts + 1] = d .. (AddonLoaded(d) and "✓" or "✗")
+        parts[#parts + 1] = d .. (AddonLoaded(d) and "(OK)" or "(缺)")
     end
     return "  依赖:" .. table.concat(parts, "/")
 end
@@ -415,12 +415,12 @@ local function AppendModuleGroup(L, title, list, errByMod)
         local name = list[i]
         local loaded = AddonLoaded(name)
         local exists = loaded or AddonExists(name)
-        local mark = loaded and "✓" or (exists and "·" or "✗")
+        local mark = loaded and "[OK]" or (exists and "[--]" or "[缺]")
         local state = loaded and "" or (exists and "（未加载）" or "（缺失）")
         local ver = AddonVersion(name) or "-"
         local cmd = MODULE_CMDS[name] and ("  命令:" .. MODULE_CMDS[name]) or ""
         local ec = errByMod and errByMod[name] or 0
-        local errTag = ec > 0 and string.format("  [⚠报错×%d]", ec) or ""
+        local errTag = ec > 0 and string.format("  [!报错×%d]", ec) or ""
         L[#L + 1] = string.format("  %s %s %s%s%s%s%s", mark, name, ver, state, errTag, cmd, DepText(name))
     end
 end
@@ -437,7 +437,7 @@ local function ModuleLines()
         local name = THIRD_PARTY[i]
         local loaded = AddonLoaded(name)
         local exists = loaded or AddonExists(name)
-        local mark = loaded and "✓" or (exists and "·" or "✗")
+        local mark = loaded and "[OK]" or (exists and "[--]" or "[缺]")
         L[#L + 1] = string.format("  %s %s %s", mark, name, AddonVersion(name) or "-")
     end
     return L
@@ -569,17 +569,17 @@ local function RenderRecentGrouped(list, field, limit, what, cap, fieldName, emp
         local g = groups[key]
         local sum = 0
         for i = 1, #g do sum = sum + (g[i].count or 1) end
-        local tag = OWN_SET[key] and "★自建" or "第三方"
-        L[#L + 1] = string.format("【%s｜%s】%d 种（共 %d 次）", key, tag, #g, sum)
+        local tag = OWN_SET[key] and "自建" or "第三方"
+        L[#L + 1] = string.format("【%s | %s】%d 种（共 %d 次）", key, tag, #g, sum)
         for i = #g, 1, -1 do
             local cnt = g[i].count or 1
-            local mul = cnt > 1 and string.format(" (×%d)", cnt) or ""
+            local mul = cnt > 1 and string.format(" (x%d)", cnt) or ""
             L[#L + 1] = string.format("  [%s]%s %s", tostring(g[i].t or "?"), mul, tostring(g[i].text or ""))
         end
         L[#L + 1] = ""
     end
     if hidden > 0 then
-        L[#L + 1] = string.format("…更早有 %d 种未展开（可点「清空本页」后重新复现）", hidden)
+        L[#L + 1] = string.format("…更早有 %d 种未展开（可点「清空记录」后重新复现）", hidden)
     end
     return table.concat(L, "\n")
 end
@@ -590,11 +590,11 @@ local function RenderErrors()
     local ownTotal, thirdTotal = GetOwnErrorStats()
     local title = onlyOwn and "自建插件报错" or "全部插件报错"
     local empty = onlyOwn
-        and string.format("✓ 当前没有任何自建插件报错！（已过滤 %d 条第三方插件报错，可点下方「范围:仅自建」切换查看）", thirdTotal)
-        or "✓ 当前没有任何报错记录。"
+        and string.format("[正常] 当前没有任何自建插件报错！（已过滤 %d 条第三方插件报错，可点下方「范围: 仅自建」切换）", thirdTotal)
+        or "[正常] 当前没有任何报错记录。"
     return RenderRecentGrouped(list, "src", 15, title, MAX_ERRORS, "按精准归因模块", empty, {
         "所有涉及我们 20 个自建模块的报错（包括调用 AceConfig / EasyAuction 内部抛出的堆栈）都会自动归类到对应自建模块。",
-        "遇到问题直接右键小地图图标，或点下方「发到BugSack」，整段复制粘贴给开发即可。",
+        "遇到问题直接右键小地图图标，或点下方「发到 BugSack」，整段复制粘贴给开发即可。",
     })
 end
 
@@ -611,7 +611,7 @@ local function RenderModules()
     local loadedOwn, totalOwn = GetOwnHealthSummary()
     local ownTotal = GetOwnErrorStats()
     local L = {}
-    L[#L + 1] = string.format("自建模块总览：%d/%d 已加载 · 当前自建报错 %d 次   （✓已加载 ·未加载 ✗缺失）",
+    L[#L + 1] = string.format("自建模块总览：%d/%d 已加载 · 当前自建报错 %d 次   （[OK]已加载 [--]未加载 [缺]缺失）",
         loadedOwn, totalOwn, ownTotal)
     L[#L + 1] = "提示：输入 /adb enableall 可一键勾选启用全部 20 个自建模块（需 /reload 生效）"
     L[#L + 1] = string.rep("-", 56)
@@ -789,7 +789,7 @@ end
 -- -------------------------------------------------------------
 local function MakeButton(parent, label, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(width, 22)
+    b:SetSize(width, 24)
     b:SetText(label)
     b:SetScript("OnClick", onClick)
     return b
@@ -807,7 +807,7 @@ function Refresh()
         pcall(scrollFrame.UpdateScrollChildRect, scrollFrame)
     end
     if filterBtn then
-        filterBtn:SetText(DB.onlyOwnErrors and "范围:仅自建" or "范围:全部")
+        filterBtn:SetText(DB.onlyOwnErrors and "范围: 仅自建" or "范围: 全部")
     end
     if not statusText then return end
     local loadedOwn, totalOwn = GetOwnHealthSummary()
@@ -864,7 +864,7 @@ local function CreatePanel()
     if panel then return end
 
     panel = CreateFrame("Frame", "AddonDebugBoardFrame", UIParent, "BackdropTemplate")
-    panel:SetSize(700, 540)
+    panel:SetSize(740, 560)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
     panel:SetMovable(true)
@@ -881,21 +881,21 @@ local function CreatePanel()
     panel:SetBackdropBorderColor(0.25, 0.60, 0.90, 0.9)
 
     panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    panel.title:SetPoint("TOPLEFT", 14, -10)
+    panel.title:SetPoint("TOPLEFT", 14, -12)
     panel.title:SetText("自建插件中控台 · AddonDebugBoard v1.2")
 
     panel.sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 1, -2)
+    panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 1, -4)
     panel.sub:SetText("专注跟踪 20 个自建模块问题 · 左键打开 · 右键直发 BugSack · 中键自检 · /adb")
 
     local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -3, -3)
+    close:SetPoint("TOPRIGHT", -4, -4)
 
     tabButtons = {}
     for i = 1, #TAB_NAMES do
         local b = CreateFrame("Button", nil, panel)
-        b:SetSize(128, 24)
-        b:SetPoint("TOPLEFT", 14 + (i - 1) * 135, -38)
+        b:SetSize(136, 26)
+        b:SetPoint("TOPLEFT", 14 + (i - 1) * 144, -52)
         b.bg = b:CreateTexture(nil, "BACKGROUND")
         b.bg:SetAllPoints()
         b.bg:SetColorTexture(0.10, 0.12, 0.16, 0.8)
@@ -907,8 +907,8 @@ local function CreatePanel()
     end
 
     local bg = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    bg:SetPoint("TOPLEFT", 14, -66)
-    bg:SetPoint("BOTTOMRIGHT", -14, 72)
+    bg:SetPoint("TOPLEFT", 14, -84)
+    bg:SetPoint("BOTTOMRIGHT", -14, 96)
     bg:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -918,11 +918,11 @@ local function CreatePanel()
     bg:SetBackdropBorderColor(0.18, 0.24, 0.32, 0.9)
 
     scrollFrame = CreateFrame("ScrollFrame", "AddonDebugBoardScroll", bg, "UIPanelScrollFrameTemplate")
-    scrollFrame:SetPoint("TOPLEFT", 8, -8)
-    scrollFrame:SetPoint("BOTTOMRIGHT", -28, 8)
+    scrollFrame:SetPoint("TOPLEFT", 10, -10)
+    scrollFrame:SetPoint("BOTTOMRIGHT", -30, 10)
 
     editBox = CreateFrame("EditBox", "AddonDebugBoardEditBox", scrollFrame)
-    editBox:SetWidth(630)
+    editBox:SetWidth(666)
     editBox:SetMultiLine(true)
     editBox:SetFontObject(ChatFontNormal)
     editBox:SetAutoFocus(false)
@@ -939,37 +939,36 @@ local function CreatePanel()
     end)
     scrollFrame:SetScrollChild(editBox)
 
-    -- 底部操作栏
-    local y1 = -480
-    local bx = 14
-    local function addBtn1(label, w, fn)
+    -- 底部操作栏（两行宽敞布局，按钮文字不拥挤）
+    local bx1 = 14
+    local function addRow1(label, w, fn)
         local b = MakeButton(panel, label, w, fn)
-        b:SetPoint("TOPLEFT", panel, "TOPLEFT", bx, y1)
-        bx = bx + w + 5
+        b:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", bx1, 64)
+        bx1 = bx1 + w + 8
         return b
     end
 
-    addBtn1("发到BugSack", 96, function() SendReportToBugSack(true) end)
-    addBtn1("全量自检", 74, function()
+    addRow1("发到 BugSack", 122, function() SendReportToBugSack(true) end)
+    addRow1("全量自检", 96, function()
         RunFullSelfCheck()
         SelectTab(2)
-        statusText:SetText("自检完成：结果已写入「诊断输出」，点「发到BugSack」可一键复制")
+        statusText:SetText("自检完成：结果已写入「诊断输出」，点「发到 BugSack」可一键复制")
     end)
-    filterBtn = addBtn1("范围:仅自建", 88, function()
+    filterBtn = addRow1("范围: 仅自建", 118, function()
         DB.onlyOwnErrors = not DB.onlyOwnErrors
         Refresh()
     end)
-    addBtn1("复制本页", 70, function()
+    addRow1("复制本页", 96, function()
         editBox:SetFocus()
         if editBox.HighlightText then editBox:HighlightText() end
         statusText:SetText("已全选：按 Cmd+C（Windows 为 Ctrl+C）复制")
     end)
-    addBtn1("自动捕获", 70, function()
+    addRow1("自动捕获", 96, function()
         local on = AutoMode()
         Refresh()
         statusText:SetText(on and "自动调试已开：print+聊天全量记录" or "已回手动模式")
     end)
-    addBtn1("清空记录", 70, function()
+    addRow1("清空记录", 96, function()
         DB.errors = {}
         DB.output = {}
         DB.newErrors = 0
@@ -979,15 +978,24 @@ local function CreatePanel()
         if UpdateBadge then UpdateBadge() end
         Refresh()
     end)
-    addBtn1("重载UI", 62, function()
+
+    local bx2 = 14
+    local function addRow2(label, w, fn)
+        local b = MakeButton(panel, label, w, fn)
+        b:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", bx2, 34)
+        bx2 = bx2 + w + 8
+        return b
+    end
+
+    addRow2("重载 UI", 92, function()
         if ReloadUI then ReloadUI() end
     end)
-    addBtn1("设置", 52, function() OpenOptionsPanel() end)
-    addBtn1("刷新", 52, Refresh)
+    addRow2("设置", 76, function() OpenOptionsPanel() end)
+    addRow2("刷新", 76, Refresh)
 
     statusText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    statusText:SetPoint("BOTTOMLEFT", 14, 14)
-    statusText:SetPoint("BOTTOMRIGHT", -14, 14)
+    statusText:SetPoint("BOTTOMLEFT", 14, 12)
+    statusText:SetPoint("BOTTOMRIGHT", -14, 12)
     statusText:SetJustifyH("LEFT")
 
     if UISpecialFrames and table.insert then
