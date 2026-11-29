@@ -180,9 +180,23 @@ local EXACT = {
     ["Read class, roles and activity details; hover for location and distance. Right-click to whisper."] = "查看职业、职责与活动详情；悬停可看位置与距离，右键发起密语。",
     ["This listing is unavailable for an invite whisper."] = "该招募当前无法发送邀请密语。",
     -- Tutorial
+    ["Tutorial — some actions disabled"] = "新手引导 — 部分操作暂已禁用",
+    ["Back"] = "上一步",
+    ["Next"] = "下一步",
+    ["Finish"] = "完成",
     ["Skip tutorial"] = "跳过引导",
     ["Good luck out there!"] = "祝你冒险顺利！",
     ["Choose your role."] = "选择你的职责。",
+    ["Choose a category."] = "请先选择一个分类。",
+    ["Refresh for listings, or Next."] = "请先刷新招募列表，或点击「下一步」。",
+    ["Select a listing, or Next."] = "请先选中一条招募，或点击「下一步」。",
+    ["No LFG chats yet."] = "暂无寻求组队对话。",
+    ["Not available here."] = "此处不可用。",
+    ["Open the highlighted tab or panel to continue."] = "请打开高亮显示的标签页或面板以继续。",
+    ["Toggle features and accessibility options."] = "切换功能开关与辅助选项。",
+    ['Filter activities and playstyles to show listings. To refresh listings, press "Search again".'] = '筛选活动与玩法风格以查看招募。点击“重新搜索”可刷新列表。',
+    ["See the leader, activity, member names, classes, roles and playstyle. Check group member location here.\n\nThe Check Locations button has a 5-second cooldown. We need to save our mana."] = "查看队长、活动、成员名字、职业、职责和玩法风格，并可在此查询队友位置。\n\n“查询位置”按钮有 5 秒冷却时间。",
+    ["May finding your next group be easier!\n\nQuestions, bug reports or feature requests? Join me on Discord:"] = "祝你下次组队更轻松！\n\n如有问题、Bug 反馈或功能建议，欢迎加入 Discord：",
     ["Click column headers to sort listings."] = "点击列标题即可对招募列表排序。",
     ["Click the link, then press Ctrl+C to copy."] = "点击链接后按 Ctrl+C（Mac 为 Cmd+C）复制。",
     ["Edit custom whispers for requests to join groups and invitations to individual players."] = "自定义申请入队和邀请玩家时发送的密语模板。",
@@ -285,12 +299,29 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     TranslateAllLFG()
 end)
 
+local tutorialHooked = false
+local function HookTutorial()
+    if tutorialHooked then return end
+    local lfg = _G.LFGEnhanced
+    if lfg and lfg.Tutorial and type(lfg.Tutorial.NotifyUIChanged) == "function" then
+        tutorialHooked = true
+        -- 在 Tutorial:NotifyUIChanged() 同帧结束时立刻翻译，彻底消除中英文交替闪烁
+        hooksecurefunc(lfg.Tutorial, "NotifyUIChanged", function()
+            local b = _G.LFGHowItShouldBeTutorialBubble
+            if b and b:IsShown() then
+                Hub.TranslateFrame(b, EXACT, PREFIX)
+            end
+        end)
+    end
+end
+
 pcall(driver.RegisterEvent, driver, "PLAYER_LOGIN")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_SEARCH_RESULT_UPDATED")
 pcall(driver.RegisterEvent, driver, "LFG_LIST_ACTIVE_ENTRY_UPDATE")
 pcall(driver.RegisterEvent, driver, "PARTY_INVITE_REQUEST")
 driver:SetScript("OnEvent", function()
+    HookTutorial()
     C_Timer.After(0, TranslateAllLFG)
     C_Timer.After(0.1, TranslateAllLFG)
 end)
