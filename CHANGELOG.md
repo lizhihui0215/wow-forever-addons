@@ -18,6 +18,7 @@
   - 修复 `SetupLDBIcon()` 误判 `type(LibStub) ~= "function"`（`LibStub` 实为带 `__call` 元表的 `table`）导致 `LibDBIcon-1.0` 按钮始终跳过注册、MBB 无法收录的缺陷，同时修复 `ADDON_LOADED` 后未重绑定 `DB = AddonDebugBoardDB` 导致配置未落盘的问题。
   - 修复 `ev:RegisterEvent("ADDON_LOAD_FAILED")` 在本服 1.60.1 客户端因未知事件直接抛错中断脚本、导致事件监听、小地图图标与 `AddonDebugBoardLog` 均未执行的致命问题；所有事件注册改为 `pcall` 保护。
 - **MyCNLocale** —— 在 `TranslateText` 中增加 `issecretvalue` 与 `pcall` 防护，修复 1.60.1 LFG 窗口 `secret string` 比较触发的刷屏报错。
+- **MyCNLocale_SilverDragon** —— 修复重新注册 `AceConfigRegistry` 选项表时透传第 3 个字符串参数 `appName` 被当作数字 `errlvl` 参与运算导致打开 SilverDragon 设置面板抛错的问题。
 - **MyCNLocale_SGJ** —— 适配 SharpiesGearJudge 3.9.3-Forever（移除自带 `zhCN.lua`），补全全部 2,157 条简体中文界面、设置面板、标签页与属性词条（跳过属性解析正则），并在加载/登录时动态刷新 `MSC.ShortNames`、`MSC.StatShortNames`、`MSC.PrettyNames`、`MSC.RegisteredTabs`、`StaticPopupDialogs` 及饰品备注缓存表；同步润色 23 处繁转简用语为国服习惯表达。
 
 ### 修复

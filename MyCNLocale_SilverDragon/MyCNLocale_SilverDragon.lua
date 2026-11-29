@@ -190,10 +190,13 @@ local function HookSilverDragon()
     local getter = ACR:GetOptionsTable("SilverDragon")
     if type(getter) == "function" and not ACR._cnWrappedSD then
         ACR._cnWrappedSD = true
-        ACR:RegisterOptionsTable("SilverDragon", function(...)
-            local tbl = getter(...)
-            TranslateOptionsTable(tbl)
-            return tbl
+        ACR:RegisterOptionsTable("SilverDragon", function(uiType, uiName)
+            local ok, tbl = pcall(getter, uiType, uiName)
+            if ok and type(tbl) == "table" then
+                TranslateOptionsTable(tbl)
+                return tbl
+            end
+            return nil
         end)
     elseif type(getter) == "table" then
         TranslateOptionsTable(getter)
