@@ -5,6 +5,7 @@ local Hub = _G.MyCNLocale
 local EXACT = {
     -- Title & Minimap tooltip
     ["ItemRack"] = "ItemRack 一键换装",
+    ["ItemRack Forever report - Ctrl+A, Ctrl+C to copy"] = "ItemRack 一键换装诊断报告 - 按 Ctrl+A 全选、Ctrl+C（Mac 为 Cmd+C）复制",
     ["Left-click: sets\nRight-click: options\nShift+click: unequip current set\nAlt+right-click: toggle events\nDrag: move freely (/irf icon reset puts it back on the minimap)\n\nAlt+click a slot on the character sheet to put it on screen as a button, Alt+click the model for the set button."] =
         "左键：打开套装菜单\n右键：打开设置窗口\nShift+左键：卸下当前套装\nAlt+右键：开关事件自动换装\n拖动：自由移动（输入 /irf icon reset 可重置回小地图）\n\n在角色面板 Alt+点击装备槽位可添加到屏幕，Alt+点击人物模型可添加套装按钮。",
 
@@ -206,6 +207,7 @@ local SLOT_MAP = {
 }
 
 local function translateText(text)
+    if issecretvalue and issecretvalue(text) then return text end
     if type(text) ~= "string" then return text end
     if EXACT[text] then return EXACT[text] end
     local out = text

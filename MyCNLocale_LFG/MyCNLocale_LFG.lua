@@ -289,12 +289,12 @@ local function TranslateAllLFG()
     end
 end
 
--- Lightweight throttled updater: only does work while LFG or its Options/Invite popup is actually open
+-- Lightweight throttled updater: only discovers newly created child rows/popups (existing controls translate instantaneously via MyCNLocale SetText hooks)
 local driver = CreateFrame("Frame")
 local acc = 0
 driver:SetScript("OnUpdate", function(_, elapsed)
     acc = acc + elapsed
-    if acc < 0.15 then return end
+    if acc < 0.35 then return end
     acc = 0
     TranslateAllLFG()
 end)
