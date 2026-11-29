@@ -65,7 +65,12 @@ backup_path() {
   local rel="${path#$ADDONS_DIR/}"
   local slug="${rel//\//__}"
   if [ "$NO_BACKUP" -eq 1 ]; then
-    log "跳过备份: $path"
+    if [ "$DRY" -eq 1 ]; then
+      log "跳过备份并移除: $path"
+    else
+      rm -rf "$path"
+      log "跳过备份并移除: $path"
+    fi
     return 0
   fi
   local bdir="$BACKUP_DIR/$slug"

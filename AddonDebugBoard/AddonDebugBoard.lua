@@ -1,9 +1,9 @@
 local ADDON = ...
 
 -- =============================================================
--- 自建插件调试台
--- 小地图按钮 → 面板：Lua 错误 / 模块输出 / 模块状态 / 环境 / 报告
--- 只读采集，不改动任何第三方文件
+-- 自建插件中控台 & 统一调试面板 (AddonDebugBoard 1.1.0)
+-- 小地图按钮：左键打开中控台 · 右键一键发送报告到 BugSack · Shift+右键打开设置
+-- 只读采集，不改动任何第三方原文件
 -- =============================================================
 
 local MAX_ERRORS, MAX_OUTPUT = 60, 120
@@ -11,11 +11,11 @@ local MAX_ERR_LEN, MAX_OUT_LEN = 2600, 320
 local TRACE_LEN = 1000
 
 local DB
-local panel, editBox, statusText, tabButtons
+local panel, scrollFrame, editBox, statusText, tabButtons, controlBar
 local currentTab = 1
 local pendingRefresh
 
-local UpdateBadge, Refresh, UpdateTabs, scheduleRefresh
+local UpdateBadge, Refresh, UpdateTabs, scheduleRefresh, SyncBugGrabber, SendReportToBugSack, RunFullSelfCheck
 
 -- -------------------------------------------------------------
 -- 小工具
@@ -32,7 +32,6 @@ local function Now()
     return ok and v or "?"
 end
 
--- 调用堆栈：debugstack 优先（WoW 自带），debug.traceback 兜底
 local function Trace(start, count)
     count = count or 20
     if debugstack then
@@ -46,7 +45,6 @@ local function Trace(start, count)
     return nil
 end
 
--- 给一条文本补上调用堆栈（已有 stack traceback 就不重复加）
 local function WithTrace(text, start, maxLen)
     text = tostring(text or "")
     if text:find("stack traceback", 1, true) then return text end
@@ -70,22 +68,17 @@ local function InitDB()
     if DB.bgSynced == nil then DB.bgSynced = 0 end
     if DB.newErrors == nil then DB.newErrors = 0 end
     if DB.minimapAngle == nil then DB.minimapAngle = 300 end
-    -- 把自建插件的错误/诊断直接推进 BugSack（BugGrabber 接管的 error handler）
     if DB.toBugSack == nil then DB.toBugSack = true end
-    -- LibDBIcon 用的就是这张表（hide/minimapPos/lock），存进 SV 才能在图标盒里记住位置
     if type(DB.minimap) ~= "table" then
         DB.minimap = { hide = false, minimapPos = DB.minimapAngle, lock = false }
     end
 end
 
--- 立刻初始化：SavedVariables 在 lua 执行前就已就绪，不依赖 ADDON_LOADED 的事件名匹配
--- （有的客户端把 ... 传成路径/空值，靠 arg == ADDON 判断会整段跳过，导致 DB 为 nil、面板和按钮都不出现）
 InitDB()
 
 -- -------------------------------------------------------------
--- 日志缓冲
+-- 日志缓冲与 BugSack 推送
 -- -------------------------------------------------------------
--- 从报错堆栈里认出来源插件：Interface/AddOns/<名字>/...
 local function SourceOf(text)
     local m = text:match("AddOns/([%w_%-%.]+)/")
     if m then return (m:gsub("/$", "")) end
@@ -94,7 +87,6 @@ local function SourceOf(text)
     return "Unknown"
 end
 
--- 输出行的第一个方括号标记，作为分组用的标签
 local function TagOf(text)
     if text:find("-----", 1, true) == 1 then return "会话" end
     local m = text:match("%[([^%]]+)%]")
@@ -102,17 +94,21 @@ local function TagOf(text)
     return "(无标记)"
 end
 
--- 把自己人的错误/诊断推进 BugSack：BugGrabber 用 seterrorhandler 接管了全局 error handler，
--- geterrorhandler() 拿到的就是它的 grabError，第二个参数 true = 不重复抓栈（文本里已带栈）
-local function ToBugSack(text)
-    if not (DB and DB.toBugSack) then return end
-    if not _G.BugGrabber then return end
+local function PushToBugGrabber(payload, prefix)
+    if not _G.BugGrabber then return false end
     local h = geterrorhandler and geterrorhandler()
-    if type(h) ~= "function" then return end
-    pcall(h, "【自建插件】" .. tostring(text), true)
+    if type(h) ~= "function" then return false end
+    local header = prefix or "【自建插件】"
+    local ok = pcall(h, header .. tostring(payload), true)
+    return ok == true
 end
 
-local function Push(key, cap, text, maxLen)
+local function ToBugSack(text)
+    if not (DB and DB.toBugSack) then return end
+    PushToBugGrabber(text, "【自建插件】")
+end
+
+local function Push(key, cap, text, maxLen, skipBugSack)
     if not DB or DB.paused then return end
     local list = DB[key]
     if type(list) ~= "table" then list = {}; DB[key] = list end
@@ -126,7 +122,7 @@ local function Push(key, cap, text, maxLen)
     while #list > cap do table.remove(list, 1) end
     if key == "errors" then
         DB.newErrors = (DB.newErrors or 0) + 1
-        ToBugSack(entry.text)
+        if not skipBugSack then ToBugSack(entry.text) end
         if UpdateBadge then UpdateBadge() end
     end
     if scheduleRefresh then scheduleRefresh() end
@@ -137,7 +133,7 @@ end
 -- -------------------------------------------------------------
 local CAPTURE_TAGS = {
     "副天赋提示", "Sharpie", "MyCN", "EA_ShiftTotal", "EA2GIBridge",
-    "AHProfit", "GI_Baganator", "SGJ", "DebugBoard", "[adb",
+    "AHProfit", "GI_Baganator", "SGJ", "DebugBoard", "[adb", "FDJ",
 }
 
 local function ShouldCapture(msg)
@@ -152,7 +148,6 @@ local function ShouldCapture(msg)
     return false
 end
 
--- 包装全局 print：自研模块哪怕没带 [tag] 也能被收进来
 local function InstallPrintHook()
     local orig = _G.print
     if type(orig) ~= "function" then return end
@@ -180,19 +175,21 @@ local function InstallHooks()
     if hooksInstalled then return end
     hooksInstalled = true
 
-    -- 1) 全局错误处理：所有 addon 的运行时报错都会经过这里
     local ok, old = pcall(geterrorhandler)
     if ok and type(old) == "function" then
         pcall(seterrorhandler, function(err)
             pcall(function()
-                local msg = WithTrace(tostring(err), 2, TRACE_LEN)
-                Push("errors", MAX_ERRORS, msg, MAX_ERR_LEN)
+                local s = tostring(err)
+                -- 跳过我们自己主动推送到 BugSack 的中控台报告，避免回环
+                if not s:find("【自建插件", 1, true) then
+                    local msg = WithTrace(s, 2, TRACE_LEN)
+                    Push("errors", MAX_ERRORS, msg, MAX_ERR_LEN, true)
+                end
             end)
             return old(err)
         end)
     end
 
-    -- 2) 聊天框：捕获自建模块的 print / 报错文本
     local frame = _G.DEFAULT_CHAT_FRAME
     if frame and type(frame.AddMessage) == "function" then
         local orig = frame.AddMessage
@@ -244,15 +241,32 @@ local function AddonVersion(name)
 end
 
 -- -------------------------------------------------------------
--- 模块清单
+-- 全部 20 个自建模块 + 第三方基座清单
 -- -------------------------------------------------------------
-local MODULES = {
-    "AHProfitExport", "EA2GIBridge", "GI_BaganatorCompat", "EA_ShiftTotal",
-    "SharpieSpecArrows", "SharpieOffspecToast",
-    "MyCNLocale", "MyCNLocale_BuyEmAll", "MyCNLocale_Details",
-    "MyCNLocale_DetailsPlugins", "MyCNLocale_EasyMarks", "MyCNLocale_GSE",
-    "MyCNLocale_ItemRack", "MyCNLocale_MBB", "MyCNLocale_SGJ",
-    "MyCNLocale_SilverDragon", "AddonDebugBoard",
+local FEATURE_MODULES = {
+    "AddonDebugBoard",
+    "SharpieSpecArrows",
+    "SharpieOffspecToast",
+    "SharpieLevelWeights",
+    "EA_ShiftTotal",
+    "EA2GIBridge",
+    "GI_BaganatorCompat",
+    "AHProfitExport",
+}
+
+local LOCALE_MODULES = {
+    "MyCNLocale",
+    "MyCNLocale_SGJ",
+    "MyCNLocale_FDJ",
+    "MyCNLocale_LFG",
+    "MyCNLocale_ItemRack",
+    "MyCNLocale_BuyEmAll",
+    "MyCNLocale_MBB",
+    "MyCNLocale_EasyMarks",
+    "MyCNLocale_SilverDragon",
+    "MyCNLocale_Details",
+    "MyCNLocale_DetailsPlugins",
+    "MyCNLocale_GSE",
 }
 
 local DEPS = {
@@ -262,12 +276,18 @@ local DEPS = {
     ["EA_ShiftTotal"]       = { "EasyAuction" },
     ["SharpieSpecArrows"]   = { "SharpiesGearJudge" },
     ["SharpieOffspecToast"] = { "SharpiesGearJudge" },
+    ["SharpieLevelWeights"] = { "SharpiesGearJudge" },
+    ["MyCNLocale_SGJ"]      = { "MyCNLocale", "SharpiesGearJudge" },
+    ["MyCNLocale_FDJ"]      = { "MyCNLocale", "ForeverDungeonJournal" },
+    ["MyCNLocale_LFG"]      = { "MyCNLocale", "LFG - How It Should Be" },
 }
 
 local THIRD_PARTY = {
-    "EasyAuction", "GearInsight_Forever", "Baganator", "SharpiesGearJudge",
-    "Details", "GSE", "ItemRackForever", "MinimapButtonButton", "SilverDragon",
-    "EasyMarksForever", "BuyEmAllForeverFix",
+    "SharpiesGearJudge", "ForeverDungeonJournal", "LFG - How It Should Be",
+    "EasyAuction", "GearInsight_Forever", "Baganator",
+    "Details", "GSE", "ItemRackForever", "MinimapButtonButton",
+    "SilverDragon", "EasyMarksForever", "BuyEmAllForeverFix",
+    "!BugGrabber", "BugSack",
 }
 
 local function DepText(name)
@@ -281,19 +301,26 @@ local function DepText(name)
     return "   依赖 " .. table.concat(parts, "、")
 end
 
-local function ModuleLines()
-    local L = {}
-    for i = 1, #MODULES do
-        local name = MODULES[i]
+local function AppendModuleGroup(L, title, list)
+    L[#L + 1] = title
+    for i = 1, #list do
+        local name = list[i]
         local loaded = AddonLoaded(name)
         local exists = loaded or AddonExists(name)
         local mark = loaded and "✓" or (exists and "·" or "✗")
         local state = loaded and "" or (exists and "（未加载）" or "（缺失）")
         local ver = AddonVersion(name)
-        L[#L + 1] = string.format("%s %s %s%s%s", mark, name, ver or "-", state, DepText(name))
+        L[#L + 1] = string.format("  %s %s %s%s%s", mark, name, ver or "-", state, DepText(name))
     end
+end
+
+local function ModuleLines()
+    local L = {}
+    AppendModuleGroup(L, "【功能增强与桥接（8）】", FEATURE_MODULES)
     L[#L + 1] = ""
-    L[#L + 1] = "第三方基座："
+    AppendModuleGroup(L, "【独立汉化套件（12）】", LOCALE_MODULES)
+    L[#L + 1] = ""
+    L[#L + 1] = "【第三方基座与报错组件】"
     for i = 1, #THIRD_PARTY do
         local name = THIRD_PARTY[i]
         local loaded = AddonLoaded(name)
@@ -307,10 +334,14 @@ end
 local function EnvLines()
     local L = {}
     local ok, version, build, _, toc = pcall(GetBuildInfo)
-    L[#L + 1] = string.format("BugSack 推送：%s（/adb bs on|off 切换）",
-        (DB and DB.toBugSack) and "开（自建插件错误会同时出现在 BugSack 窗口）" or "关")
-    L[#L + 1] = string.format("客户端：%s（build %s，接口 %s）",
-        tostring(ok and version or "?"), tostring(build or "?"), tostring(toc or "?"))
+    L[#L + 1] = string.format("BugSack 推送：%s（/adb bs on|off 切换；/adb send 立即发送完整报告）",
+        (DB and DB.toBugSack) and "开（自建报错自动进 BugSack）" or "关")
+    L[#L + 1] = string.format("BugSack / !BugGrabber：%s / %s",
+        AddonLoaded("BugSack") and "已加载" or "未加载",
+        AddonLoaded("!BugGrabber") and "已加载" or "未加载")
+    L[#L + 1] = string.format("客户端：%s（build %s，接口 %s，语言 %s）",
+        tostring(ok and version or "?"), tostring(build or "?"), tostring(toc or "?"),
+        tostring(GetLocale and GetLocale() or "?"))
 
     local name = UnitName("player") or "?"
     local classLoc, classTok = UnitClass("player")
@@ -375,7 +406,7 @@ local function EnvLines()
 end
 
 -- -------------------------------------------------------------
--- 分组（按来源插件 / 按模块标记）
+-- 分组与渲染
 -- -------------------------------------------------------------
 local function GroupBy(list, field)
     local groups, order = {}, {}
@@ -398,10 +429,6 @@ local function GroupBy(list, field)
     return groups, order
 end
 
--- -------------------------------------------------------------
--- 各页文本
--- -------------------------------------------------------------
--- 取最近 limit 条，并告诉调用方更早有多少条没列出来
 local function RecentSlice(list, limit)
     local out = {}
     local n = #list
@@ -441,11 +468,11 @@ local function RenderRecentGrouped(list, field, limit, what, cap, fieldName, emp
 end
 
 local function RenderErrors()
-    return RenderRecentGrouped(DB and DB.errors, "src", 10, "错误", MAX_ERRORS, "按来源插件",
+    return RenderRecentGrouped(DB and DB.errors, "src", 12, "错误", MAX_ERRORS, "按来源插件",
         "暂无错误记录。",
         {
-            "每条都带 debugstack 堆栈，可直接定位到 文件:行号；",
-            "想让原版报错弹窗也一起出现，用 /console scriptErrors 1。",
+            "所有 Lua 报错（含 !BugGrabber 同步）都会汇总到这里，带完整堆栈。",
+            "遇到问题时点下方「发到BugSack」或「生成报告」，整段复制发给开发即可。",
         })
 end
 
@@ -453,14 +480,14 @@ local function RenderOutputs()
     return RenderRecentGrouped(DB and DB.output, "tag", 30, "输出", MAX_OUTPUT, "按模块标记",
         "暂无记录。",
         {
-            "print 已被全量采集（/adb print off 可关）；诊断报告走 AddonDebugBoardLog，自动带堆栈。",
-            "普通聊天要一起收，用 /adb chat on。",
+            "自建模块通过 AddonDebugBoardLog 上报的诊断会自动进入这里。",
+            "如需抓取偶发问题，点击「自动捕获」临时开启 print + 聊天全量采集，复现后再关闭。",
         })
 end
 
 local function RenderModules()
     local L = {}
-    L[#L + 1] = "✓ 已加载   · 存在但未加载   ✗ 缺失（或当前客户端没有该目录）"
+    L[#L + 1] = "✓ 已加载   · 存在但未加载   ✗ 缺失（共监控 20 个自建模块）"
     L[#L + 1] = string.rep("-", 56)
     local lines = ModuleLines()
     for i = 1, #lines do L[#L + 1] = lines[i] end
@@ -474,19 +501,19 @@ end
 
 local function RenderReport()
     local L = {}
-    L[#L + 1] = "=== WoW Forever 自建插件调试报告 ==="
+    L[#L + 1] = "=== WoW Forever 自建插件中控台调试报告 ==="
     L[#L + 1] = ""
     L[#L + 1] = "【环境】"
     local env = EnvLines()
     for i = 1, #env do L[#L + 1] = env[i] end
     L[#L + 1] = ""
-    L[#L + 1] = "【模块】"
+    L[#L + 1] = "【自建模块（20）与基座】"
     local mods = ModuleLines()
     for i = 1, #mods do L[#L + 1] = mods[i] end
     L[#L + 1] = ""
-    L[#L + 1] = RenderRecentGrouped(DB and DB.errors, "src", 8, "错误", MAX_ERRORS, "按来源插件", "（无）")
+    L[#L + 1] = RenderRecentGrouped(DB and DB.errors, "src", 10, "错误", MAX_ERRORS, "按来源插件", "（无）")
     L[#L + 1] = ""
-    L[#L + 1] = RenderRecentGrouped(DB and DB.output, "tag", 15, "输出", MAX_OUTPUT, "按模块标记", "（无）")
+    L[#L + 1] = RenderRecentGrouped(DB and DB.output, "tag", 20, "输出", MAX_OUTPUT, "按模块标记", "（无）")
     L[#L + 1] = ""
     L[#L + 1] = "=== 报告结束，整段复制发给开发即可 ==="
     return table.concat(L, "\n")
@@ -494,6 +521,107 @@ end
 
 local RENDERERS = { RenderErrors, RenderOutputs, RenderModules, RenderEnv, RenderReport }
 local TAB_NAMES = { "错误", "输出", "模块", "环境", "报告" }
+
+-- -------------------------------------------------------------
+-- BugGrabber 增量同步 + 一键发送完整报告到 BugSack
+-- -------------------------------------------------------------
+SyncBugGrabber = function()
+    local sv = _G.BugGrabberDB
+    if type(sv) ~= "table" or type(sv.errors) ~= "table" or not DB then return 0 end
+    local list = sv.errors
+    local n = #list
+    local last = DB.bgSynced or 0
+    if n < last then last = 0 end
+    local added = 0
+    for i = last + 1, n do
+        local e = list[i]
+        if type(e) == "table" then
+            local msg = e.message or e.err or e.text
+            if type(msg) == "string" and msg ~= "" and not msg:find("【自建插件", 1, true) then
+                local body = msg
+                if type(e.stack) == "string" and e.stack ~= ""
+                   and not body:find("stack traceback", 1, true) then
+                    body = body .. "\n" .. e.stack
+                end
+                Push("errors", MAX_ERRORS, "[BugGrabber] " .. body, MAX_ERR_LEN, true)
+                added = added + 1
+            end
+        end
+    end
+    DB.bgSynced = n
+    return added
+end
+
+-- 一键自检：把全部自建模块与关键注入状态做一次全面体检写入输出页
+RunFullSelfCheck = function()
+    pcall(SyncBugGrabber)
+    local loadedF, loadedL = 0, 0
+    local missing = {}
+    for _, name in ipairs(FEATURE_MODULES) do
+        if AddonLoaded(name) then loadedF = loadedF + 1 else missing[#missing + 1] = name end
+    end
+    for _, name in ipairs(LOCALE_MODULES) do
+        if AddonLoaded(name) then loadedL = loadedL + 1 else missing[#missing + 1] = name end
+    end
+
+    local sgjOk = _G.SharpiesGearJudge and type(_G.SharpiesGearJudge.L) == "table" and _G.SharpiesGearJudge.L["Crit"] or "未就绪"
+    local fdjOk = _G.ForeverDungeonJournal_NS and _G.ForeverDungeonJournal_NS.ContentLocales and _G.ForeverDungeonJournal_NS.ContentLocales.zhCN and "已注入" or "未就绪"
+    local eaOk = (_G.EasyAuctionAPI and _G.EasyAuctionAPI.IsReady and select(2, pcall(_G.EasyAuctionAPI.IsReady))) and "就绪" or "未就绪"
+    local giOk = (_G.GearInsightForever and _G.GearInsightForever.Prices) and "就绪" or "未就绪"
+
+    local summary = string.format(
+        "[中控自检] 功能模块 %d/%d · 汉化模块 %d/%d | SGJ(Crit=%s) · FDJ(%s) · EA(%s) · GI(%s)%s",
+        loadedF, #FEATURE_MODULES, loadedL, #LOCALE_MODULES,
+        tostring(sgjOk), tostring(fdjOk), tostring(eaOk), tostring(giOk),
+        #missing > 0 and (" | 未加载: " .. table.concat(missing, ", ")) or " | 全部已加载"
+    )
+    Push("output", MAX_OUTPUT, summary, MAX_ERR_LEN)
+    return summary
+end
+
+-- 一键发送完整诊断报告到 BugSack（持久化进 BugGrabber 并直接弹出 BugSack 窗口方便复制）
+SendReportToBugSack = function(openWindow)
+    if not DB then InitDB() end
+    pcall(SyncBugGrabber)
+    RunFullSelfCheck()
+    local report = RenderReport()
+
+    local pushed = PushToBugGrabber("\n" .. report, "【自建插件中控台】")
+    local bs = _G.BugSack
+    local opened = false
+    if openWindow ~= false and bs and type(bs.OpenSack) == "function" then
+        opened = pcall(bs.OpenSack, bs)
+        -- 若 BugSack 滚动框存在，稍后确保完整显示最新报告
+        if opened and _G.BugSackScrollText and C_Timer and C_Timer.After then
+            C_Timer.After(0.12, function()
+                local box = _G.BugSackScrollText
+                if box and box.SetText then
+                    pcall(box.SetText, box, report)
+                    if box.SetCursorPosition then pcall(box.SetCursorPosition, box, 0) end
+                end
+            end)
+        end
+    end
+
+    if pushed or opened then
+        print("|cff33ff99[中控台]|r 完整调试日志已发送到 BugSack，直接全选复制粘贴即可。")
+        if statusText then statusText:SetText("已发送到 BugSack：在 BugSack 窗口 Cmd+A / Cmd+C 复制即可") end
+        return true
+    end
+
+    -- BugSack 不可用时，直接切到本面板「报告」页并全选
+    if panel then
+        currentTab = #TAB_NAMES
+        Refresh()
+        if editBox then
+            editBox:SetFocus()
+            if editBox.HighlightText then editBox:HighlightText() end
+        end
+        if statusText then statusText:SetText("未检测到 BugSack，已切到报告页并全选（Cmd+C 复制）") end
+    end
+    print("|cff33ff99[中控台]|r 未检测到 BugSack，已在调试台「报告」页全选日志。")
+    return false
+end
 
 -- -------------------------------------------------------------
 -- 面板
@@ -509,13 +637,18 @@ end
 function Refresh()
     if not panel or not editBox then return end
     if not DB then InitDB() end
-    local had = pcall(SyncBugGrabber)
+    pcall(SyncBugGrabber)
     local fn = RENDERERS[currentTab]
-    editBox:SetText(fn and fn() or "")
+    local text = fn and fn() or ""
+    editBox:SetText(text)
     if editBox.SetCursorPosition then pcall(editBox.SetCursorPosition, editBox, 0) end
+    if scrollFrame and scrollFrame.UpdateScrollChildRect then
+        pcall(scrollFrame.UpdateScrollChildRect, scrollFrame)
+    end
     if not statusText then return end
     local extra = DB.autoMode and " · 自动调试中" or " · 手动模式"
     if DB.paused then extra = extra .. " · 记录已暂停" end
+    if DB.toBugSack then extra = extra .. " · 自动推BugSack" end
     statusText:SetText(string.format("错误 %d · 输出 %d%s", #DB.errors, #DB.output, extra))
     if UpdateTabs then UpdateTabs() end
 end
@@ -534,58 +667,6 @@ local function SelectTab(i)
     Refresh()
 end
 
--- BugSack / !BugGrabber 若存在，尽力把它的错误也拉进来（结构不识别时返回 0）
--- BugGrabber 会 real_seterrorhandler(grabError) 之后把 seterrorhandler 换成空函数，
--- 所以它先加载时我们挂不上自己的钩子。这里直接读它的存档做增量同步，
--- 不管钩子归谁，错误都进得了面板。
-local function SyncBugGrabber()
-    local sv = _G.BugGrabberDB
-    if type(sv) ~= "table" or type(sv.errors) ~= "table" or not DB then return 0 end
-    local list = sv.errors
-    local n = #list
-    local last = DB.bgSynced or 0
-    if n < last then last = 0 end          -- 记录被清空过，从头来
-    local added = 0
-    for i = last + 1, n do
-        local e = list[i]
-        if type(e) == "table" then
-            local msg = e.message or e.err or e.text
-            if type(msg) == "string" and msg ~= "" then
-                local body = msg
-                if type(e.stack) == "string" and e.stack ~= ""
-                   and not body:find("stack traceback", 1, true) then
-                    body = body .. "\n" .. e.stack
-                end
-                Push("errors", MAX_ERRORS, "[BugGrabber] " .. body, MAX_ERR_LEN)
-                added = added + 1
-            end
-        end
-    end
-    DB.bgSynced = n
-    return added
-end
-
-local function ImportBugSack()
-    local grab = _G.BugGrabber
-    local data = grab and grab.BugSackData
-    if type(data) ~= "table" then return 0, "未检测到 BugSack / !BugGrabber" end
-    local count = 0
-    for _, v in pairs(data) do
-        if count >= 20 then break end
-        if type(v) == "table" then
-            local msg = v.message or v.msg or v.err or v.error or v.text
-            if type(msg) == "string" then
-                Push("errors", MAX_ERRORS, msg, MAX_ERR_LEN)
-                count = count + 1
-            end
-        elseif type(v) == "string" and #v > 10 then
-            Push("errors", MAX_ERRORS, v, MAX_ERR_LEN)
-            count = count + 1
-        end
-    end
-    return count
-end
-
 function UpdateTabs()
     if not tabButtons then return end
     for i = 1, #tabButtons do
@@ -600,11 +681,13 @@ function UpdateTabs()
     end
 end
 
+local OpenOptionsPanel
+
 local function CreatePanel()
     if panel then return end
 
     panel = CreateFrame("Frame", "AddonDebugBoardFrame", UIParent, "BackdropTemplate")
-    panel:SetSize(620, 500)
+    panel:SetSize(660, 520)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
     panel:SetMovable(true)
@@ -622,11 +705,11 @@ local function CreatePanel()
 
     panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
     panel.title:SetPoint("TOPLEFT", 14, -10)
-    panel.title:SetText("自建插件调试台")
+    panel.title:SetText("自建插件中控台 · AddonDebugBoard")
 
     panel.sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     panel.sub:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 1, -2)
-    panel.sub:SetText("小地图按钮左键打开 · 面板可拖动 · ESC 关闭 · /adb")
+    panel.sub:SetText("小地图图标：左键打开 · 右键一键发日志到 BugSack · /adb")
 
     local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -3, -3)
@@ -634,8 +717,8 @@ local function CreatePanel()
     tabButtons = {}
     for i = 1, #TAB_NAMES do
         local b = CreateFrame("Button", nil, panel)
-        b:SetSize(112, 24)
-        b:SetPoint("TOPLEFT", 14 + (i - 1) * 118, -34)
+        b:SetSize(120, 24)
+        b:SetPoint("TOPLEFT", 14 + (i - 1) * 126, -38)
         b.bg = b:CreateTexture(nil, "BACKGROUND")
         b.bg:SetAllPoints()
         b.bg:SetColorTexture(0.10, 0.12, 0.16, 0.8)
@@ -647,8 +730,8 @@ local function CreatePanel()
     end
 
     local bg = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    bg:SetPoint("TOPLEFT", 14, -62)
-    bg:SetPoint("BOTTOMRIGHT", -14, 54)
+    bg:SetPoint("TOPLEFT", 14, -66)
+    bg:SetPoint("BOTTOMRIGHT", -14, 72)
     bg:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -657,36 +740,55 @@ local function CreatePanel()
     bg:SetBackdropColor(0.015, 0.018, 0.025, 0.92)
     bg:SetBackdropBorderColor(0.18, 0.24, 0.32, 0.9)
 
-    editBox = CreateFrame("EditBox", "AddonDebugBoardEditBox", bg)
-    editBox:SetPoint("TOPLEFT", 8, -8)
-    editBox:SetPoint("BOTTOMRIGHT", -8, 8)
+    scrollFrame = CreateFrame("ScrollFrame", "AddonDebugBoardScroll", bg, "UIPanelScrollFrameTemplate")
+    scrollFrame:SetPoint("TOPLEFT", 8, -8)
+    scrollFrame:SetPoint("BOTTOMRIGHT", -28, 8)
+
+    editBox = CreateFrame("EditBox", "AddonDebugBoardEditBox", scrollFrame)
+    editBox:SetWidth(590)
     editBox:SetMultiLine(true)
     editBox:SetFontObject(ChatFontNormal)
     editBox:SetAutoFocus(false)
     editBox:SetMaxLetters(0)
     editBox:SetTextInsets(2, 2, 2, 2)
-    editBox:SetScript("OnChar", function() end)          -- 只读
+    editBox:SetScript("OnChar", function() end)
     editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     editBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
     editBox:SetScript("OnMouseDown", function(self) self:SetFocus() end)
+    editBox:SetScript("OnTextChanged", function(self)
+        if scrollFrame and scrollFrame.UpdateScrollChildRect then
+            pcall(scrollFrame.UpdateScrollChildRect, scrollFrame)
+        end
+    end)
+    scrollFrame:SetScrollChild(editBox)
 
-    local y = -466
+    -- 底部操作栏（两行清晰布局）
+    local y1 = -460
     local bx = 14
-    local function addBtn(label, w, fn)
+    local function addBtn1(label, w, fn)
         local b = MakeButton(panel, label, w, fn)
-        b:SetPoint("TOPLEFT", panel, "TOPLEFT", bx, y)
+        b:SetPoint("TOPLEFT", panel, "TOPLEFT", bx, y1)
         bx = bx + w + 6
         return b
     end
 
-    addBtn("刷新", 62, Refresh)
-    addBtn("复制", 62, function()
+    addBtn1("发到BugSack", 104, function() SendReportToBugSack(true) end)
+    addBtn1("全量自检", 80, function()
+        RunFullSelfCheck()
+        SelectTab(2)
+        statusText:SetText("自检完成：结果已写入「输出」页，可点「发到BugSack」复制")
+    end)
+    addBtn1("复制本页", 76, function()
         editBox:SetFocus()
         if editBox.HighlightText then editBox:HighlightText() end
         statusText:SetText("已全选：按 Cmd+C（Windows 为 Ctrl+C）复制")
     end)
-    addBtn("生成报告", 84, function() SelectTab(#TAB_NAMES) end)
-    addBtn("清空本页", 84, function()
+    addBtn1("自动捕获", 76, function()
+        local on = AutoMode()
+        Refresh()
+        statusText:SetText(on and "自动调试已开：print+聊天全量记录" or "已回手动模式")
+    end)
+    addBtn1("清空本页", 76, function()
         if currentTab == 1 then
             DB.errors = {}
             DB.newErrors = 0
@@ -696,28 +798,17 @@ local function CreatePanel()
         end
         Refresh()
     end)
-    addBtn("暂停/继续", 84, function()
+    addBtn1("暂停/继续", 76, function()
         DB.paused = not DB.paused
         Refresh()
     end)
-    addBtn("自动捕获", 84, function()
-        local on = AutoMode()
-        Refresh()
-        statusText:SetText(on and "自动调试已开：print+聊天全量记录" or "已回手动模式")
-    end)
-    addBtn("导入BugSack", 88, function()
-        local n, why = ImportBugSack()
-        if n and n > 0 then
-            statusText:SetText(string.format("已从 BugSack 导入 %d 条", n))
-            Refresh()
-        else
-            statusText:SetText(why or "BugSack 里没有可导入的错误")
-        end
-    end)
+    addBtn1("设置", 56, function() OpenOptionsPanel() end)
+    addBtn1("刷新", 56, Refresh)
 
     statusText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    statusText:SetPoint("BOTTOMRIGHT", -14, 18)
-    statusText:SetJustifyH("RIGHT")
+    statusText:SetPoint("BOTTOMLEFT", 14, 14)
+    statusText:SetPoint("BOTTOMRIGHT", -14, 14)
+    statusText:SetJustifyH("LEFT")
 
     if UISpecialFrames and table.insert then
         table.insert(UISpecialFrames, "AddonDebugBoardFrame")
@@ -740,7 +831,7 @@ local function TogglePanel()
 end
 
 -- -------------------------------------------------------------
--- 小地图按钮
+-- 小地图按钮（LibDBIcon 标准注册 + 兜底自绘）
 -- -------------------------------------------------------------
 local minimapBtn
 
@@ -762,11 +853,6 @@ local function Atan2(y, x)
     return 0
 end
 
--- -------------------------------------------------------------
--- 按钮：和别的插件完全同一套做法 —— LibDBIcon 注册（按钮全局名 LibDBIcon10_AddonDebugBoard，
--- 挂在 Minimap 下）。MBB 认这个名字，会自动把它放进图标盒，和其它 19 个图标排在一起。
--- LibDBIcon 不可用时退回自绘按钮，同样挂在 Minimap 子级、名字带 Minimap，行为保持一致。
--- -------------------------------------------------------------
 local DEFAULT_ANGLE = 300
 
 local function PlaceMinimapButton()
@@ -779,12 +865,24 @@ local function PlaceMinimapButton()
     minimapBtn:SetShown(Minimap:IsShown())
 end
 
+local function HandleIconClick(button)
+    if button == "RightButton" then
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            OpenOptionsPanel()
+        else
+            SendReportToBugSack(true)
+        end
+    else
+        TogglePanel()
+    end
+end
+
 local function CreateMinimapButton()
     if minimapBtn or not _G.Minimap then return end
     local b = CreateFrame("Button", "AddonDebugBoardMinimapButton", Minimap)
     b:SetSize(32, 32)
     b:SetFrameStrata("MEDIUM")
-    b:RegisterForClicks("LeftButtonUp")
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetMovable(true)
     b:RegisterForDrag("LeftButton")
     b:SetClampedToScreen(true)
@@ -808,13 +906,15 @@ local function CreateMinimapButton()
     b.badge:SetColorTexture(1, 0.25, 0.2, 1)
     b.badge:Hide()
 
-    b:SetScript("OnClick", function() TogglePanel() end)
+    b:SetScript("OnClick", function(_, button) HandleIconClick(button) end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("自建插件统一调试台")
-        GameTooltip:AddLine("左键打开面板 · 拖动可换角度", 1, 1, 1)
+        GameTooltip:AddLine("自建插件中控台 (AddonDebugBoard)", 0.2, 1, 0.6)
+        GameTooltip:AddLine("左键：打开调试中控台", 1, 1, 1)
+        GameTooltip:AddLine("右键：一键发送完整日志到 BugSack", 1, 0.85, 0.2)
+        GameTooltip:AddLine("Shift + 右键：打开设置", 0.75, 0.75, 0.75)
         if DB and (DB.newErrors or 0) > 0 then
-            GameTooltip:AddLine(string.format("有 %d 条新错误待看", DB.newErrors), 1, 0.4, 0.4)
+            GameTooltip:AddLine(string.format("有 %d 条新错误待查看", DB.newErrors), 1, 0.4, 0.4)
         end
         GameTooltip:Show()
     end)
@@ -844,11 +944,8 @@ local function CreateMinimapButton()
     minimapBtn = b
     PlaceMinimapButton()
     UpdateBadge()
-    Push("output", MAX_OUTPUT, string.format(
-        "[按钮] 自绘兜底按钮已创建（角度 %s°）", tostring(math.floor(DB and DB.minimapAngle or DEFAULT_ANGLE))), MAX_OUT_LEN)
 end
 
--- 主路径：LibDBIcon 注册（PallyPower / Details / DBM / Questie 都是这么做的）
 local ldbIconObj
 local function SetupLDBIcon()
     if ldbIconObj then return true end
@@ -859,32 +956,29 @@ local function SetupLDBIcon()
     local ok, o = pcall(function()
         return ldb:NewDataObject("AddonDebugBoard", {
             type = "launcher",
-            label = "自建插件统一调试台",
+            label = "自建插件中控台",
             icon = "Interface\\AddOns\\AddonDebugBoard\\Media\\icon",
-            OnClick = function() TogglePanel() end,
+            OnClick = function(_, button) HandleIconClick(button) end,
             OnTooltipShow = function(tt)
                 if not tt then return end
-                tt:AddLine("自建插件统一调试台")
-                tt:AddLine("左键打开面板 · 图标盒里可拖动", 1, 1, 1)
+                tt:AddLine("自建插件中控台 (AddonDebugBoard)", 0.2, 1, 0.6)
+                tt:AddLine("左键：打开调试中控台", 1, 1, 1)
+                tt:AddLine("右键：一键发送完整日志到 BugSack", 1, 0.85, 0.2)
+                tt:AddLine("Shift + 右键：打开设置", 0.75, 0.75, 0.75)
                 if DB and (DB.newErrors or 0) > 0 then
-                    tt:AddLine(string.format("有 %d 条新错误待看", DB.newErrors), 1, 0.4, 0.4)
+                    tt:AddLine(string.format("有 %d 条新错误待查看", DB.newErrors), 1, 0.4, 0.4)
                 end
             end,
         })
     end)
     if not (ok and o) then return false end
     if type(DB.minimap) ~= "table" then DB.minimap = { hide = false, minimapPos = DEFAULT_ANGLE, lock = false } end
-    DB.minimap.hide = false
     pcall(ldbicon.Register, ldbicon, "AddonDebugBoard", o, DB.minimap)
     if ldbicon.Refresh then pcall(ldbicon.Refresh, ldbicon, "AddonDebugBoard", DB.minimap) end
     ldbIconObj = o
-    Push("output", MAX_OUTPUT, string.format(
-        "[按钮] LibDBIcon10_AddonDebugBoard 已注册（图标盒位置 %s°）",
-        tostring(math.floor(DB.minimap.minimapPos or DEFAULT_ANGLE))), MAX_OUT_LEN)
     return true
 end
 
--- 统一入口：优先标准 LibDBIcon，失败才自绘
 local function EnsureButton()
     if SetupLDBIcon() then
         if minimapBtn then minimapBtn:Hide() end
@@ -895,8 +989,7 @@ local function EnsureButton()
 end
 
 -- -------------------------------------------------------------
--- 游戏自带「界面 → 插件」里的设置页：和 Baganator / PallyPower 一样出现在同一个列表
--- 可配置：小地图按钮显示/隐藏、角度、锁定、BugSack 推送、全量捕获
+-- 设置页
 -- -------------------------------------------------------------
 local optionsPanel
 
@@ -908,7 +1001,7 @@ end
 local function SetupOptionsPanel()
     if optionsPanel then return end
     local p = CreateFrame("Frame", "AddonDebugBoardOptionsPanel")
-    p.name = "自建插件调试台"
+    p.name = "自建插件中控台"
     p:Hide()
 
     local bg = p:CreateTexture(nil, "BACKGROUND")
@@ -922,14 +1015,14 @@ local function SetupOptionsPanel()
 
     local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("自建插件统一调试台")
+    title:SetText("自建插件中控台 · 设置")
 
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     sub:SetWidth(540)
     sub:SetWordWrap(true)
     sub:SetJustifyH("LEFT")
-    sub:SetText("小地图按钮 + 统一调试面板。下面的开关改完立刻生效，并写进 SavedVariables。")
+    sub:SetText("小地图按钮 + 统一调试中控台。开关修改即时生效并保存。")
 
     local y = -74
     local refreshers = {}
@@ -965,34 +1058,32 @@ local function SetupOptionsPanel()
     end, function(v)
         DB.minimap.hide = not v
         RefreshLDBIcon()
-    end, "关掉后按钮收进 MBB 图标盒（不是删除）。要重新出现，勾回来即可。")
+    end, "开启后在小地图或 MBB 图标盒内显示黄色感叹号图标。")
 
     mkCheck("锁定按钮位置", function()
         return DB.minimap and DB.minimap.lock
     end, function(v)
         DB.minimap.lock = v
         RefreshLDBIcon()
-    end, "锁定后图标盒里不能再拖动这个按钮。")
+    end, "锁定后无法拖动小地图按钮位置。")
 
-    mkCheck("错误推送到 BugSack", function()
+    mkCheck("自建插件报错自动推送到 BugSack", function()
         return DB.toBugSack
     end, function(v)
         DB.toBugSack = v
-    end, "开：自建插件的报错和诊断会以「【自建插件】…」出现在 BugSack 窗口，随游戏保存。")
+    end, "开启后自建模块的报错和诊断会同步写入 BugSack 窗口，方便直接复制。")
 
-    mkCheck("全量捕获（自动调试）", function()
+    mkCheck("全量捕获（自动调试模式）", function()
         return DB.autoMode
     end, function(v)
-        DB.autoMode = v
-    end, "开：print、聊天、Lua 报错全部进调试台，用于抓偶发问题。")
+        AutoMode(v)
+    end, "开启后 print、聊天和 Lua 报错全部进入中控台，排查完建议关闭。")
 
-    -- 角度调节
     local angTitle = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     angTitle:SetPoint("TOPLEFT", 16, y)
     angTitle:SetText("按钮角度")
 
     local angValue = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    angValue:SetPoint("LEFT", angTitle, "RIGHT", 12, 0)
 
     local function setAngle(deg)
         deg = math.floor(deg)
@@ -1008,7 +1099,7 @@ local function SetupOptionsPanel()
     local bx = 16
     local function place(b, w)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", 16 + bx, y - 22)
+        b:SetPoint("TOPLEFT", bx, y - 22)
         bx = bx + w + 6
     end
     local bMinus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
@@ -1026,12 +1117,17 @@ local function SetupOptionsPanel()
     angValue:SetPoint("LEFT", bReset, "RIGHT", 10, 0)
     y = y - 60
 
-    -- 打开面板
     local openBtn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     openBtn:SetSize(140, 24)
     openBtn:SetPoint("TOPLEFT", 16, y)
-    openBtn:SetText("立即打开调试面板")
+    openBtn:SetText("打开调试中控台")
     openBtn:SetScript("OnClick", function() TogglePanel() end)
+
+    local sendBtn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    sendBtn:SetSize(160, 24)
+    sendBtn:SetPoint("LEFT", openBtn, "RIGHT", 10, 0)
+    sendBtn:SetText("发送完整日志到BugSack")
+    sendBtn:SetScript("OnClick", function() SendReportToBugSack(true) end)
     y = y - 40
 
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
@@ -1039,7 +1135,7 @@ local function SetupOptionsPanel()
     note:SetWidth(540)
     note:SetWordWrap(true)
     note:SetJustifyH("LEFT")
-    note:SetText("命令行等价：/adb 打开 · /adb btn [角度] 重建按钮 · /adb bs on|off 推送 BugSack · /adb report 生成报告")
+    note:SetText("命令：/adb 打开 · /adb send 发日志到 BugSack · /adb check 全量自检 · /adb bs on|off · /adb auto on|off")
 
     if type(UISpecialFrames) == "table" then
         local found = false
@@ -1059,14 +1155,13 @@ local function SetupOptionsPanel()
     p.refresh = RefreshOptions
     p:SetScript("OnShow", RefreshOptions)
 
-    -- 注册进「界面设置 → 插件」列表：本私服基于老架构，InterfaceOptions_AddCategory 才是那张列表的入口
     local registered = false
     if type(InterfaceOptions_AddCategory) == "function" then
         local ok = pcall(InterfaceOptions_AddCategory, p)
         if ok then registered = true end
     end
     if not registered and Settings and Settings.RegisterCanvasLayoutCategory then
-        local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, p, "自建插件调试台")
+        local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, p, "自建插件中控台")
         if ok and cat then
             pcall(Settings.RegisterAddOnCategory, cat)
             registered = true
@@ -1075,20 +1170,16 @@ local function SetupOptionsPanel()
 
     optionsPanel = p
     p.isRegistered = registered
-    Push("output", MAX_OUTPUT, string.format("[设置页] 已在「界面→插件」注册：%s",
-        registered and "是" or "否（用 /adb cfg 直接打开）"), MAX_OUT_LEN)
     if registered then pcall(RefreshOptions) end
 end
 
--- 打开设置页：能走系统列表就走，走不了就直接把面板弹出来
-local function OpenOptionsPanel()
+OpenOptionsPanel = function()
     if not optionsPanel then SetupOptionsPanel() end
     if not optionsPanel then return false end
-    -- 最可靠：直接弹独立窗口（不依赖系统列表是否收录我们）
     optionsPanel:SetParent(UIParent)
     optionsPanel:ClearAllPoints()
     optionsPanel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-    optionsPanel:SetSize(620, 480)
+    optionsPanel:SetSize(600, 460)
     optionsPanel:SetFrameStrata("DIALOG")
     optionsPanel:Show()
     if optionsPanel.refresh then optionsPanel.refresh() end
@@ -1100,7 +1191,7 @@ end
 -- -------------------------------------------------------------
 SLASH_ADDONDEBUGBOARD1 = "/adb"
 SLASH_ADDONDEBUGBOARD2 = "/dbgboard"
--- 自动调试模式：默认手动（安静），只有调试时才临时全量采集
+
 function AutoMode(v)
     if not DB then InitDB() end
     if v == nil then v = not DB.autoMode end
@@ -1120,8 +1211,13 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
 
     if cmd == "" then
         TogglePanel()
+    elseif cmd == "send" or cmd == "push" or cmd == "bugsack" then
+        SendReportToBugSack(true)
+    elseif cmd == "check" or cmd == "status" then
+        local summary = RunFullSelfCheck()
+        print("|cff33ff99[中控台]|r " .. summary)
+        if panel and panel:IsShown() then Refresh() end
     elseif cmd == "btn" then
-        -- 重建/刷新按钮：默认 300°（右下），/adb btn 200 可指定角度
         local deg = tonumber(rest)
         if deg then
             DB.minimapAngle = deg
@@ -1130,11 +1226,11 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         ldbIconObj = nil
         if minimapBtn then minimapBtn:Hide(); minimapBtn = nil end
         if EnsureButton() then
-            local where = ldbIconObj and "LibDBIcon 图标盒内" or "小地图圆周"
-            print(string.format("|cff33ff99[DebugBoard]|r 按钮已就绪（%s，角度 %s°）；看不到就点一下 MBB 的那格图标盒",
+            local where = ldbIconObj and "小地图 / MBB 图标盒" or "小地图圆周"
+            print(string.format("|cff33ff99[中控台]|r 图标已就绪（%s，角度 %s°）",
                 where, tostring(math.floor(DB.minimapAngle or 300))))
         else
-            print("|cff33ff99[DebugBoard]|r 按钮创建失败，请 /reload 后再试")
+            print("|cff33ff99[中控台]|r 图标创建失败，请 /reload 后再试")
         end
     elseif cmd == "open" then
         CreatePanel()
@@ -1144,7 +1240,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         DB.errors, DB.output, DB.newErrors = {}, {}, 0
         if UpdateBadge then UpdateBadge() end
         if panel and panel:IsShown() then Refresh() end
-        print("|cff33ff99[DebugBoard]|r 日志已清空")
+        print("|cff33ff99[中控台]|r 日志已清空")
     elseif cmd == "auto" then
         local v = (rest or ""):lower()
         local on
@@ -1152,7 +1248,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         elseif v == "off" then on = false
         else on = not DB.autoMode end
         AutoMode(on)
-        print("|cff33ff99[DebugBoard]|r " .. (on
+        print("|cff33ff99[中控台]|r " .. (on
             and "自动调试已开：print 与聊天全量记录，复现完记得 /adb auto off"
             or "已回手动模式：只记错误和 /adb log"))
     elseif cmd == "chat" then
@@ -1160,41 +1256,37 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         if v == "on" then DB.captureAllChat = true
         elseif v == "off" then DB.captureAllChat = false
         else DB.captureAllChat = not DB.captureAllChat end
-        print("|cff33ff99[DebugBoard]|r 全量聊天采集：" .. (DB.captureAllChat and "开" or "关"))
+        print("|cff33ff99[中控台]|r 全量聊天采集：" .. (DB.captureAllChat and "开" or "关"))
         if panel and panel:IsShown() then Refresh() end
     elseif cmd == "print" then
         local v = (rest or ""):lower()
         if v == "on" then DB.capturePrint = true
         elseif v == "off" then DB.capturePrint = false
         else DB.capturePrint = not DB.capturePrint end
-        print("|cff33ff99[DebugBoard]|r print 采集：" .. (DB.capturePrint and "开" or "关"))
+        print("|cff33ff99[中控台]|r print 采集：" .. (DB.capturePrint and "开" or "关"))
     elseif cmd == "log" then
         if rest and rest ~= "" then
             Push("output", MAX_OUTPUT, WithTrace("[手动] " .. rest, 3, TRACE_LEN), MAX_ERR_LEN)
-            print("|cff33ff99[DebugBoard]|r 已记录")
+            print("|cff33ff99[中控台]|r 已记录")
         else
             print("用法：/adb log 要记录的文字")
         end
     elseif cmd == "cfg" then
-        if OpenOptionsPanel() then
-            print("|cff33ff99[DebugBoard]|r 设置页已打开（含小地图按钮显示/角度/锁定、BugSack 推送）")
-        else
-            print("|cff33ff99[DebugBoard]|r 设置页创建失败")
-        end
+        OpenOptionsPanel()
     elseif cmd == "bs" then
         if rest == "on" then DB.toBugSack = true
         elseif rest == "off" then DB.toBugSack = false
         else DB.toBugSack = not DB.toBugSack end
-        print("|cff33ff99[DebugBoard]|r 自建插件 → BugSack 推送：" .. (DB.toBugSack and "开" or "关"))
+        print("|cff33ff99[中控台]|r 自建插件 → BugSack 自动推送：" .. (DB.toBugSack and "开" or "关"))
     elseif cmd == "report" then
         CreatePanel()
         panel:Show()
         SelectTab(#TAB_NAMES)
         editBox:SetFocus()
         if editBox.HighlightText then editBox:HighlightText() end
-        print("|cff33ff99[DebugBoard]|r 报告已生成并全选，Cmd+C 复制")
+        print("|cff33ff99[中控台]|r 报告已生成并全选，Cmd+C 复制；或直接 /adb send 发到 BugSack")
     else
-        print("|cff33ff99[DebugBoard]|r /adb 打开 · /adb bs on|off 推送到 BugSack · /adb btn [角度] 重建按钮 · /adb auto on|off 全量采集 · /adb log 文字 · /adb report 生成报告 · /adb clear 清空")
+        print("|cff33ff99[中控台]|r /adb 打开 · /adb send 发完整日志到 BugSack · /adb check 全量自检 · /adb auto on|off · /adb bs on|off · /adb cfg 设置 · /adb clear 清空")
     end
 end
 
@@ -1209,8 +1301,6 @@ ev:RegisterEvent("ADDON_LOAD_FAILED")
 ev:SetScript("OnEvent", function(_, event, arg, arg2)
     if not DB then InitDB() end
     if event == "ADDON_LOADED" then
-        -- 不再强依赖 arg == ADDON（不同客户端传参不同），本插件名一出现就装 hook；
-        -- 若名字对不上，PLAYER_LOGIN / PLAYER_ENTERING_WORLD 还有两道兜底。
         if arg == ADDON then InstallHooks() end
     elseif event == "PLAYER_ENTERING_WORLD" then
         InstallHooks()
@@ -1232,7 +1322,6 @@ ev:SetScript("OnEvent", function(_, event, arg, arg2)
 end)
 
 -- 供其它自建模块在 pcall 失败时上报：AddonDebugBoardLog("模块名", err)
--- trace 可省略：默认从调用方（模块里那一行）开始抓 debugstack
 _G.AddonDebugBoardLog = function(tag, msg, trace)
     if not DB then pcall(InitDB) end
     if not DB then return end

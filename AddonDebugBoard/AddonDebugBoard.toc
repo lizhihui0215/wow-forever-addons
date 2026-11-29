@@ -1,12 +1,12 @@
 ## Interface: 16001
-## Title: |cff33ff99自建插件统一调试台|r
-## Title-zhCN: |cff33ff99自建插件统一调试台|r
-## Notes: One launcher button opens a unified debug board: Lua errors, addon chat output, module load status, environment info and a copy-ready report. Read-only; touches no third-party file.
-## Notes-zhCN: 屏幕右侧一个统一入口按钮，点开一站调试所有自建插件：分页查看 Lua 报错、自建模块输出、模块加载状态与环境信息，并可一键生成可复制的报告。只读采集，不改动任何第三方文件。
+## Title: |cff33ff99自建插件中控台 (AddonDebugBoard)|r
+## Title-zhCN: |cff33ff99自建插件中控台 (AddonDebugBoard)|r
+## Notes: Unified control & debug center for all custom addons: live errors, module diagnostics, quick actions, and one-click send to BugSack.
+## Notes-zhCN: 自建插件统一中控台与调试面板：小地图图标一键打开，集中调试 20 个自建模块、查看报错/输出/环境，并一键发送完整日志到 BugSack 方便复制排查。只读采集，不改动第三方原文件。
 ## Author: 自建
-## Version: 1.0.0
+## Version: 1.1.0
 ## X-Category: Utility
-## OptionalDeps: MyCNLocale, EA2GIBridge, GI_BaganatorCompat, AHProfitExport, EA_ShiftTotal, SharpieSpecArrows, SharpieOffspecToast
+## OptionalDeps: MyCNLocale, MyCNLocale_SGJ, MyCNLocale_FDJ, MyCNLocale_LFG, EA2GIBridge, GI_BaganatorCompat, AHProfitExport, EA_ShiftTotal, SharpieSpecArrows, SharpieOffspecToast, SharpieLevelWeights, !BugGrabber, BugSack
 ## SavedVariables: AddonDebugBoardDB
 
 Libs\LibStub\LibStub.lua
