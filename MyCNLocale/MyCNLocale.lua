@@ -5,7 +5,10 @@ _G.MyCNLocale = Hub
 
 -- Safely translate a single FontString or Button text using exact dict or prefix rules
 function Hub.TranslateText(text, exactMap, prefixMap)
-    if type(text) ~= "string" or text == "" then return nil end
+    if issecretvalue and issecretvalue(text) then return nil end
+    if type(text) ~= "string" then return nil end
+    local okEmpty, isEmpty = pcall(function() return text == "" end)
+    if not okEmpty or isEmpty then return nil end
     if exactMap and exactMap[text] then
         return exactMap[text]
     end

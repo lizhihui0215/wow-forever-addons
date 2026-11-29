@@ -1307,10 +1307,10 @@ end
 -- 启动
 -- -------------------------------------------------------------
 local ev = CreateFrame("Frame")
-ev:RegisterEvent("ADDON_LOADED")
-ev:RegisterEvent("PLAYER_LOGIN")
-ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-ev:RegisterEvent("ADDON_LOAD_FAILED")
+pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
+pcall(ev.RegisterEvent, ev, "PLAYER_LOGIN")
+pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+pcall(ev.RegisterEvent, ev, "ADDON_LOAD_FAILED")
 ev:SetScript("OnEvent", function(_, event, arg, arg2)
     if not DB or DB ~= AddonDebugBoardDB then InitDB() end
     if event == "ADDON_LOADED" then
