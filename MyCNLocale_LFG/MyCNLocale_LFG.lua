@@ -289,12 +289,12 @@ local function TranslateAllLFG()
     end
 end
 
--- Lightweight throttled updater: only discovers newly created child rows/popups (existing controls translate instantaneously via MyCNLocale SetText hooks)
+-- Lightweight throttled updater: only discovers newly created child rows/popups while LFG is open
 local driver = CreateFrame("Frame")
 local acc = 0
 driver:SetScript("OnUpdate", function(_, elapsed)
     acc = acc + elapsed
-    if acc < 0.35 then return end
+    if acc < 0.60 then return end
     acc = 0
     TranslateAllLFG()
 end)
@@ -305,11 +305,11 @@ local function HookTutorial()
     local lfg = _G.LFGEnhanced
     if lfg and lfg.Tutorial and type(lfg.Tutorial.NotifyUIChanged) == "function" then
         tutorialHooked = true
-        -- 在 Tutorial:NotifyUIChanged() 同帧结束时立刻翻译，彻底消除中英文交替闪烁
+        -- 仅对极小的引导气泡开启同帧 SetText 钩子，零闪烁且零性能开销
         hooksecurefunc(lfg.Tutorial, "NotifyUIChanged", function()
             local b = _G.LFGHowItShouldBeTutorialBubble
             if b and b:IsShown() then
-                Hub.TranslateFrame(b, EXACT, PREFIX)
+                Hub.TranslateFrame(b, EXACT, PREFIX, 0, true)
             end
         end)
     end
