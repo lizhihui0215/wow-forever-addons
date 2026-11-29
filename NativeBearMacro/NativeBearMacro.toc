@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: 原生熊爪宏
+## Notes: 在德鲁伊的原生熊爪位置使用宏。输入 /bearmacro 查看用法。
+## Version: 1.0.0
+## SavedVariablesPerCharacter: NativeBearMacroDB
+
+NativeBearMacro.lua

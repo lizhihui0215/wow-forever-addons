@@ -32,6 +32,7 @@ SIMPLE_ADDONS=(
   SharpieOffspecToast
   SharpieLevelWeights
   QuestieMobFocus
+  NativeBearMacro
 )
 
 usage() {

@@ -13,7 +13,7 @@ SIMPLE_ADDONS=(
   MyCNLocale_SGJ MyCNLocale_SilverDragon MyCNLocale_LFG MyCNLocale_FDJ SharpieLevelWeights
   AddonDebugBoard
   SharpieSpecArrows SharpieOffspecToast
-  QuestieMobFocus
+  QuestieMobFocus NativeBearMacro
 )
 usage() { echo "用法: ./verify-sync.sh [--game <路径>]"; }
 
