@@ -375,22 +375,25 @@ local function OnCorner(arrow, details)
     return true
 end
 
--- SGJ's own corner widget ("sharpies_gear_judge") is muted, not replaced: its
--- onUpdate always reports "nothing to draw". Baganator caches the function
--- references per item button, so a change only lands after the plugin list is
--- rebuilt (PluginsUpdated) - which registering our own widget does.
-local function SilentUpdate() return false end
+-- Baganator caches callbacks, so the wrapper checks our current switches.
+local wrappedCorners = setmetatable({}, { __mode = "k" })
 
 local function SilentSJG()
     local B = _G.Baganator
     if not (B and B.API and B.API.IconCornerPlugins) then return false end
-    -- With the module switched off SGJ keeps drawing its own arrow; muting it
-    -- then would leave the bags with no arrows at all.
-    if not (DB and DB.Enabled) then return false end
     local entry = B.API.IconCornerPlugins["sharpies_gear_judge"]
-    if not entry then return false end
-    if entry.onUpdate ~= SilentUpdate then entry.onUpdate = SilentUpdate end
-    entry.label = "Sharpie's Gear Judge (由三系箭头模块接管)"
+    if not entry or type(entry.onUpdate) ~= "function" then return false end
+    if not wrappedCorners[entry] then
+        local original = entry.onUpdate
+        entry.onUpdate = function(arrow, ...)
+            if DB and DB.Enabled and DB.BagArrows then
+                arrow:Hide()
+                return false
+            end
+            return original(arrow, ...)
+        end
+        wrappedCorners[entry] = true
+    end
     return true
 end
 
@@ -414,8 +417,10 @@ local function RegisterOwnWidget()
     if not upgradeRegistered and B.API.RegisterUpgradePlugin then
         upgradeRegistered = true
         B.API.RegisterUpgradePlugin(OWN_LABEL, OWN_ID .. "_upgrade", function(itemLink)
+            if not (DB and DB.Enabled and DB.BagArrows) then return false end
             local r = Evaluate(itemLink)
             if r == nil then return nil end
+            if not r then return false end
             return (r.verdict == "UP" or r.verdict == "UP_HOLY" or r.verdict == "UP_PROT")
         end)
     end
@@ -457,11 +462,22 @@ local function ArrowParent(iconFrame, rollFrame)
     return rollFrame or (iconFrame.GetParent and iconFrame:GetParent()) or iconFrame
 end
 
-local function DrawRollArrow(iconFrame, r, rollFrame)
+local function HideNativeRollArrow(iconFrame)
     if not iconFrame then return end
-    -- Retire SGJ's own arrow (older builds and the patched build draw one too)
     if iconFrame.SGJ_OverlayFrame then iconFrame.SGJ_OverlayFrame:Hide() end
     if iconFrame.SGJ_Overlay then iconFrame.SGJ_Overlay:Hide() end
+end
+
+local function HideNativeRollArrows()
+    if not (DB and DB.Enabled and DB.RollArrows) then return end
+    for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
+        HideNativeRollArrow(_G["GroupLootFrame" .. i .. "IconFrame"])
+    end
+end
+
+local function DrawRollArrow(iconFrame, r, rollFrame)
+    if not iconFrame then return end
+    HideNativeRollArrow(iconFrame)
 
     local parent = ArrowParent(iconFrame, rollFrame)
     if not r or not r.verdict then
@@ -480,9 +496,11 @@ end
 local function UpdateRollArrows()
     if not (DB and DB.Enabled and DB.RollArrows) then
         for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
-            local icon = _G["GroupLootFrame" .. i .. "IconFrame"]
-            if icon then HideArrow(icon, "SGA_Arrow") end
+            local frame = _G["GroupLootFrame" .. i]
+            local icon = _G["GroupLootFrame" .. i .. "IconFrame"] or (frame and (frame.IconFrame or frame.icon))
+            if icon then HideArrow(ArrowParent(icon, frame), "SGA_Arrow") end
         end
+        if MSC and MSC.UpdateLootRollOverlays then MSC.UpdateLootRollOverlays() end
         return
     end
 
@@ -975,10 +993,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
         C_Timer.After(1, SetupBaganator)
         C_Timer.After(1, HookItemRackMenu)   -- ItemRack 可能加载得更晚
         C_Timer.After(1, RefreshPaperDoll)
-        -- SGJ draws its own (older) roll arrows; this module draws them instead,
-        -- so the main addon's switch is turned off once. It survives an SGJ
-        -- update because the setting is a saved variable.
-        if _G.SGJ_Settings then _G.SGJ_Settings.ShowLootArrows = false end
+        if MSC and type(MSC.UpdateLootRollOverlays) == "function" then
+            hooksecurefunc(MSC, "UpdateLootRollOverlays", HideNativeRollArrows)
+        end
         return
     end
 

@@ -7,6 +7,14 @@ local tracker, trackerData, linePool
 local selectedQuestId, currentTarget, targetIndex
 local targets = {}
 local panel, targetButton, nextButton, mapButton, statusText
+local rowCount, refreshCount, refreshPeakMs = 0, 0, nil
+
+_G.QuestieMobFocusStatus = function()
+    if not linePool then return "追踪器接口未就绪" end
+    return ("任务行 %d · 已选任务 %s · 可定位目标 %d · 刷新 %d 次%s"):format(
+        rowCount, tostring(selectedQuestId or "无"), selectedQuestId and #targets or 0, refreshCount,
+        refreshPeakMs and (" · 单次刷新峰值 %.3f ms"):format(refreshPeakMs) or "")
+end
 
 local function Say(text)
     print("|cff5de3ce[Questie 找怪]|r " .. text)
@@ -283,6 +291,7 @@ local function GetRowButton(line)
 end
 
 local function SyncRows()
+    rowCount = 0
     for line, button in pairs(rowButtons) do
         if line.mode ~= "quest" or not line.Quest or IsFinished(line.Quest) or not line:IsShown() then
             button.questId = nil
@@ -291,6 +300,7 @@ local function SyncRows()
     end
     linePool.ForEachQuestTitleLine(function(line)
         if line:IsShown() and line.Quest and type(line.Quest.Id) == "number" and not IsFinished(line.Quest) then
+            rowCount = rowCount + 1
             local button = GetRowButton(line)
             button.questId = line.Quest.Id
             local fontSize = line.label and select(2, line.label:GetFont()) or 14
@@ -309,7 +319,11 @@ end
 local scheduled
 local function Flush()
     scheduled = nil
-    if not InCombatLockdown() then SyncRows() end
+    if InCombatLockdown() then return end
+    local started = debugprofilestop and debugprofilestop()
+    SyncRows()
+    refreshCount = refreshCount + 1
+    if started then refreshPeakMs = math.max(refreshPeakMs or 0, debugprofilestop() - started) end
 end
 
 local function Schedule()

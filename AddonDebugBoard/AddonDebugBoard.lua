@@ -18,6 +18,7 @@ local pendingRefresh
 local minimapBtn, ldbIconObj, ldbBadge
 
 local UpdateBadge, Refresh, UpdateTabs, scheduleRefresh, SyncBugGrabber, SendReportToBugSack, RunFullSelfCheck
+local CreatePanel, reportOverride
 
 -- -------------------------------------------------------------
 -- 自建模块、快捷命令与依赖清单
@@ -53,11 +54,6 @@ local ALL_OWN = {}
 local OWN_SET = {}
 for _, n in ipairs(FEATURE_MODULES) do ALL_OWN[#ALL_OWN + 1] = n; OWN_SET[n] = true end
 for _, n in ipairs(LOCALE_MODULES)  do ALL_OWN[#ALL_OWN + 1] = n; OWN_SET[n] = true end
-
--- 按长度倒序排列，匹配堆栈时优先命中更具体的子模块（如 MyCNLocale_SilverDragon 优先于 MyCNLocale）
-local OWN_MATCH_ORDER = {}
-for i = 1, #ALL_OWN do OWN_MATCH_ORDER[i] = ALL_OWN[i] end
-table.sort(OWN_MATCH_ORDER, function(a, b) return #a > #b end)
 
 local MODULE_CMDS = {
     ["AddonDebugBoard"]     = "/adb",
@@ -162,24 +158,20 @@ InitDB()
 -- 归属识别（优先扫描整段报错与堆栈，精准归因到自建模块）
 -- -------------------------------------------------------------
 local function ClassifyError(text)
-    local s = tostring(text or "")
-    -- 1. 优先匹配自建模块（即使报错落在 AceConfig / EasyAuction 内部也能精准归因）
-    for i = 1, #OWN_MATCH_ORDER do
-        local name = OWN_MATCH_ORDER[i]
-        if s:find("AddOns/" .. name .. "/", 1, true)
-           or s:find("AddOns\\" .. name .. "\\", 1, true)
-           or s:find("AddOns/" .. name .. ".lua", 1, true)
-           or s:find("'" .. name .. "'", 1, true)
-           or s:find("[" .. name .. "]", 1, true) then
-            return name, true
-        end
+    local s = tostring(text or ""):gsub("\\", "/")
+    local firstAddon
+    for name in s:gmatch('AddOns/([^/\n\r%]"<>]+)/') do
+        if OWN_SET[name] then return name, true end
+        firstAddon = firstAddon or name
     end
-    -- 2. 未命中自建模块，回退提取第一个 AddOns/<名>/
-    local m = s:match("AddOns/([%w_%-%.]+)/")
-    if m then return (m:gsub("/$", "")), OWN_SET[m] == true end
-    m = s:match("AddOns/([%w_%-%.]+)%.lua")
-    if m then return m, OWN_SET[m] == true end
-    return "Unknown", false
+    for name in s:gmatch("AddOns/([%w_%.!%-]+)%.lua") do
+        if OWN_SET[name] then return name, true end
+        firstAddon = firstAddon or name
+    end
+    for _, name in ipairs(ALL_OWN) do
+        if s:find("[" .. name .. "]", 1, true) or s:find("'" .. name .. "'", 1, true) then return name, true end
+    end
+    return firstAddon or "Unknown", false
 end
 
 local function TagOf(text)
@@ -559,7 +551,8 @@ local function GroupBy(list, field)
     return groups, order
 end
 
-local function FilteredErrorList(onlyOwn)
+local function FilteredErrorList(onlyOwn, sessionOnly)
+    if sessionOnly == nil then sessionOnly = DB.currentSessionOnly end
     local out = {}
     local list = (DB and DB.errors) or {}
     for i = 1, #list do
@@ -567,7 +560,7 @@ local function FilteredErrorList(onlyOwn)
         if e.isOwn == nil then
             e.src, e.isOwn = ClassifyError(e.text)
         end
-        if (not DB.currentSessionOnly or e.session == DB.session) and (not onlyOwn or e.isOwn) then
+        if (not sessionOnly or e.session == DB.session) and (not onlyOwn or e.isOwn) then
             out[#out + 1] = e
         end
     end
@@ -657,17 +650,85 @@ local function RenderEnv()
     return table.concat(EnvLines(), "\n")
 end
 
-local function RenderReport()
-    local onlyOwn = DB and DB.onlyOwnErrors
-    local errList = FilteredErrorList(onlyOwn)
-    local ownTotal, thirdTotal, byMod = GetOwnErrorStats(not DB.currentSessionOnly)
+local AUDIT_FINDINGS = {
+    "维护性 · 自建模块独立部署，依赖或挂接点变动时优先补回归。Questie 找怪读取 TrackerLinePool 和刷怪数据，升级 Questie 后复查任务行复用、任务完成和战斗后恢复。",
+    "主插件影响 · 三系箭头的背包与掷骰接管可在会话内关闭。练级权重、拍卖价桶和部分汉化调整主插件的内存行为，适配主插件新版时需复查。",
+    "帧耗时 · /ahprofit 的排名计算仍由 EasyAuction 同步执行，随后才分帧导出。先记录大型市场执行排名的峰值，决定是否需要主插件提供可分批的排名接口。",
+    "后台刷新 · 组队汉化低频检查面板状态。可在测出明显峰值后按可见性启停；Questie 找怪按事件刷新，优先实测任务列表更新、战斗与姓名板大量出现的场景。",
+    "调试 · 报告包含本次会话自建与第三方异常。用插件版本、出错时的操作和调用堆栈一起定位，帧率和耗时为当前会话观测值。",
+}
+
+local function AddMapDiagnostics(lines)
+    if not AddonLoaded("OpenMap") then return end
+    local map = _G.WorldMapFrame
+    local maximized = "未读取"
+    if map and map.IsMaximized then
+        local ok, value = pcall(map.IsMaximized, map)
+        if ok then maximized = value and "最大化" or "窗口模式" end
+    end
+    lines[#lines + 1] = "【OpenMap 窗口诊断】"
+    lines[#lines + 1] = ("地图模式 %s · 战斗锁定 %s · BlizzMove %s"):format(maximized,
+        InCombatLockdown and InCombatLockdown() and "是" or "否", AddonLoaded("BlizzMove") and "已加载" or "未加载")
+    local lea = AddonLoaded("Leatrix_Maps") and _G.LeaMapsDB
+    if type(lea) == "table" then
+        lines[#lines + 1] = ("Leatrix Maps · 解锁地图 %s · 允许拖动 %s · 简易框体 %s · 缩放 %s"):format(
+            tostring(lea.UnlockMap or "?"), tostring(lea.EnableMovement or "?"),
+            tostring(lea.SimpleMapFrame or "?"), tostring(lea.ScaleWorldMap or "?"))
+        if lea.UnlockMap == "On" or lea.SimpleMapFrame == "On" or lea.ScaleWorldMap == "On" then
+            lines[#lines + 1] = "如由 OpenMap 移动窗口，可在 /ltm 关闭解锁地图框体、简易地图框体和地图缩放，重载后在窗口模式下拖标题栏。"
+        end
+    end
+    lines[#lines + 1] = ""
+end
+
+local function AddAuditDetails(lines)
+    lines[#lines + 1] = "【维护审查与改进】"
+    for _, finding in ipairs(AUDIT_FINDINGS) do lines[#lines + 1] = finding end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "【当前会话性能快照】"
+    local fps = GetFramerate and GetFramerate()
+    if type(fps) == "number" then lines[#lines + 1] = ("当前帧率 %.1f FPS"):format(fps) end
+    local metrics = Enum and Enum.AddOnProfilerMetric
+    local getMetric = C_AddOnProfiler and C_AddOnProfiler.GetAddOnMetric
+    local function metric(name, key)
+        if not getMetric or not metrics or metrics[key] == nil then return nil end
+        local ok, value = pcall(getMetric, name, metrics[key])
+        return ok and type(value) == "number" and value or nil
+    end
+    local function ms(value)
+        return value and ("%.3f ms"):format(value) or "—"
+    end
+    local available = false
+    for _, name in ipairs(ALL_OWN) do
+        if AddonLoaded(name) then
+            local average, peak = metric(name, "RecentAverageTime"), metric(name, "PeakTime")
+            if average or peak then
+                available = true
+                lines[#lines + 1] = ("  %s · 近期均值 %s · 峰值 %s"):format(name, ms(average), ms(peak))
+            end
+        end
+    end
+    if not available then lines[#lines + 1] = "当前客户端未返回插件耗时数据。" end
+    if type(_G.QuestieMobFocusStatus) == "function" then
+        local ok, status = pcall(_G.QuestieMobFocusStatus)
+        lines[#lines + 1] = "Questie 找怪 · " .. (ok and tostring(status) or "状态读取失败")
+    end
+    lines[#lines + 1] = ""
+    AddMapDiagnostics(lines)
+end
+
+local function RenderReport(audit)
+    local onlyOwn = not audit and DB.onlyOwnErrors
+    local errList = FilteredErrorList(onlyOwn, audit and true or nil)
+    local ownTotal, thirdTotal, byMod = GetOwnErrorStats(not audit and not DB.currentSessionOnly)
     local loadedOwn, totalOwn = GetOwnHealthSummary()
 
     local L = {}
-    L[#L + 1] = "=== WoW Forever 自建插件中控台调试报告 (v1.2.0) ==="
+    L[#L + 1] = audit and "=== WoW Forever 插件维护审查与调试报告 ==="
+        or "=== WoW Forever 自建插件中控台调试报告 ==="
     L[#L + 1] = string.format("【摘要】自建模块 %d/%d · 自建报错 %d 次 · 第三方报错 %d 次（%s）",
         loadedOwn, totalOwn, ownTotal, thirdTotal,
-        onlyOwn and "报告仅含自建报错" or "报告含全部报错")
+        audit and "本次会话 · 含第三方" or (onlyOwn and "报告仅含自建报错" or "报告含全部报错"))
     if ownTotal > 0 then
         local parts = {}
         for mod, cnt in pairs(byMod) do
@@ -685,8 +746,9 @@ local function RenderReport()
     local mods = ModuleLines()
     for i = 1, #mods do L[#L + 1] = mods[i] end
     L[#L + 1] = ""
+    if audit then AddAuditDetails(L) end
     L[#L + 1] = RenderRecentGrouped(errList, "src", 12,
-        onlyOwn and "自建报错" or "全部报错", MAX_ERRORS, "按归因模块", "（无自建报错）")
+        onlyOwn and "自建报错" or "全部报错", MAX_ERRORS, "按归因模块", "（无符合条件的报错）")
     L[#L + 1] = ""
     L[#L + 1] = RenderRecentGrouped(DB and DB.output, "tag", 20, "自建诊断输出", MAX_OUTPUT, "按模块标记", "（无）")
     L[#L + 1] = ""
@@ -694,7 +756,9 @@ local function RenderReport()
     return table.concat(L, "\n")
 end
 
-local RENDERERS = { RenderErrors, RenderOutputs, RenderModules, RenderEnv, RenderReport }
+local RENDERERS = { RenderErrors, RenderOutputs, RenderModules, RenderEnv, function()
+    return reportOverride or RenderReport()
+end }
 local TAB_NAMES = { "自建报错", "诊断输出", "模块管理", "运行环境", "完整报告" }
 
 -- -------------------------------------------------------------
@@ -782,46 +846,67 @@ RunFullSelfCheck = function()
     return summary
 end
 
--- 一键发送完整诊断报告到 BugSack
-SendReportToBugSack = function(openWindow)
-    if not DB or DB ~= AddonDebugBoardDB then InitDB() end
-    pcall(SyncBugGrabber)
-    RunFullSelfCheck()
-    local report = RenderReport()
-
-    local pushed = PushToBugGrabber("\n" .. report, "【自建插件中控台】")
-    local bs = _G.BugSack
-    local opened = false
-    if openWindow ~= false and bs and type(bs.OpenSack) == "function" then
-        opened = pcall(bs.OpenSack, bs)
-        if opened and _G.BugSackScrollText and C_Timer and C_Timer.After then
-            C_Timer.After(0.12, function()
-                local box = _G.BugSackScrollText
-                if box and box.SetText then
-                    pcall(box.SetText, box, report)
-                    if box.SetCursorPosition then pcall(box.SetCursorPosition, box, 0) end
-                end
-            end)
-        end
+local function StoreReport(report)
+    local grabber = _G.BugGrabber
+    if not (grabber and grabber.GetDB and grabber.GetSessionId) then return false end
+    local message = "【自建插件中控台】\n" .. report
+    local db = grabber:GetDB()
+    local last = db[#db]
+    local session = grabber:GetSessionId()
+    if last and last.message == message and last.session == session then return true end
+    if type(grabber.StoreError) == "function" then
+        local entry = { message = message, counter = 1, session = session, time = time() }
+        grabber:StoreError(entry)
+        return db[#db] == entry
     end
+    if not PushToBugGrabber("\n" .. report, "【自建插件中控台】") then return false end
+    for _, entry in ipairs(db) do
+        if entry.message == message and entry.session == session then return true end
+    end
+    return false
+end
 
-    if pushed or opened then
-        print("|cff33ff99[中控台]|r 自建插件调试报告已发送到 BugSack，直接全选复制粘贴即可。")
-        if statusText then statusText:SetText("已发送到 BugSack：在 BugSack 窗口 Cmd+A / Cmd+C 复制即可") end
+local function OpenStoredReport(sack, report)
+    sack:OpenSack()
+    local tab = _G.BugSackTabSession
+    if tab and tab.Click then tab:Click()
+    elseif sack.UpdateDisplay then sack:UpdateDisplay() end
+    local box = _G.BugSackScrollText
+    local heading = report:match("^[^\n]+")
+    if not (box and box:IsVisible() and box:GetText():find(heading, 1, true)) then return false end
+    box:SetCursorPosition(0)
+    return true
+end
+
+SendReportToBugSack = function(openWindow, audit)
+    if not DB or DB ~= AddonDebugBoardDB then InitDB() end
+    RunFullSelfCheck()
+    local report = RenderReport(audit)
+    local ok, stored = pcall(StoreReport, report)
+    stored = ok and stored
+    local bs = _G.BugSack
+    local displayed = false
+    if stored and openWindow ~= false and bs and type(bs.OpenSack) == "function" then
+        local opened, visible = pcall(OpenStoredReport, bs, report)
+        displayed = opened and visible
+    end
+    if displayed or (stored and openWindow == false) then
+        print("|cff33ff99[中控台]|r 报告已写入 BugSack 的本次会话。")
+        if statusText then statusText:SetText("已写入 BugSack 本次会话") end
         return true
     end
 
-    if panel then
-        currentTab = #TAB_NAMES
-        Refresh()
-        if editBox then
-            editBox:SetFocus()
-            if editBox.HighlightText then editBox:HighlightText() end
-        end
-        if statusText then statusText:SetText("未检测到 BugSack，已切到「完整报告」页并全选（Cmd+C 复制）") end
-    end
-    print("|cff33ff99[中控台]|r 未检测到 BugSack，已在「完整报告」页全选日志。")
-    return false
+    reportOverride = report
+    CreatePanel()
+    panel:Show()
+    currentTab = #TAB_NAMES
+    Refresh()
+    editBox:SetFocus()
+    if editBox.HighlightText then editBox:HighlightText() end
+    local result = stored and "已保存到 BugSack。本窗口也已选中报告。" or "BugSack 写入未成功，报告已在这里全选。"
+    statusText:SetText(result)
+    print("|cff33ff99[中控台]|r " .. result)
+    return stored == true
 end
 
 local function EnableAllOwnAddons()
@@ -877,7 +962,8 @@ function Refresh()
 end
 
 scheduleRefresh = function()
-    if pendingRefresh then return end
+    if pendingRefresh or not panel or not panel:IsShown() then return end
+    if not (C_Timer and C_Timer.After) then return end
     pendingRefresh = true
     C_Timer.After(0.25, function()
         pendingRefresh = false
@@ -916,7 +1002,7 @@ end
 
 local OpenOptionsPanel
 
-local function CreatePanel()
+CreatePanel = function()
     if panel then return end
 
     panel = CreateFrame("Frame", "AddonDebugBoardFrame", UIParent, "BackdropTemplate")
@@ -1483,6 +1569,8 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
 
     if cmd == "" then
         TogglePanel()
+    elseif cmd == "audit" then
+        SendReportToBugSack(true, true)
     elseif cmd == "send" or cmd == "push" or cmd == "bugsack" then
         SendReportToBugSack(true)
     elseif cmd == "check" or cmd == "status" then
@@ -1540,6 +1628,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         else DB.toBugSack = not DB.toBugSack end
         print("|cff33ff99[中控台]|r 自建插件 → BugSack 自动推送：" .. (DB.toBugSack and "开" or "关"))
     elseif cmd == "report" then
+        reportOverride = nil
         CreatePanel()
         panel:Show()
         SelectTab(#TAB_NAMES)
@@ -1547,7 +1636,7 @@ SlashCmdList["ADDONDEBUGBOARD"] = function(msg)
         if editBox.HighlightText then editBox:HighlightText() end
         print("|cff33ff99[中控台]|r 报告已生成并全选，Cmd+C 复制；或直接 /adb send 发到 BugSack")
     else
-        print("|cff33ff99[中控台]|r /adb 打开 · /adb send 发报告到 BugSack · /adb check 自检 · /adb own 切换仅自建 · /adb enableall 启用全部 · /adb clear 清空 · /adb cfg 设置")
+        print("|cff33ff99[中控台]|r /adb 打开 · /adb audit 综合审查到 BugSack · /adb send 发调试报告 · /adb check 自检 · /adb own 切换仅自建 · /adb enableall 启用全部 · /adb clear 清空 · /adb cfg 设置")
     end
 end
 

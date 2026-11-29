@@ -42,6 +42,7 @@ AddonDebugBoard —— 自建插件调试台
   /adb chat on|off     只切聊天采集（细粒度，等同自动调试的一部分）
   /adb print on|off    只切 print 采集
   /adb log 文字        手动记一条到输出页（附调用点堆栈）
+  /adb audit           当前会话异常、插件状态、耗时和改进项汇总到本机 BugSack
   /adb btn             强制重建小地图按钮（默认放右下 300°，也可 /adb btn 200 指定角度）
   /dbgboard            等价于 /adb
 
