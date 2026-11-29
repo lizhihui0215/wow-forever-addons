@@ -15,6 +15,7 @@
   - 新增 `发到BugSack` 按钮与 `/adb send`（别名 `/adb push`、`/adb bugsack`），自动同步 `!BugGrabber`、执行全量自检、生成完整中控台日志报告并推送到 `BugSack` 且自动弹出窗口，方便直接全选复制；推送带防回环标记，避免重复抓取自身报告。
   - 小地图图标（深蓝圆底 + 亮黄 `!`，支持 `LibDBIcon-1.0` 并自动归入 MBB 图标盒）升级快捷交互：**左键**开关中控台，**右键**直接把完整日志发送到 `BugSack` 并弹出窗口，**Shift+右键**打开设置面板。
   - 为日志文本框补充 `UIPanelScrollFrameTemplate` 滚动条；修复 `SyncBugGrabber` 前向声明缺失导致 `Refresh()` 内同步未执行的缺陷。
+  - 修复 `SetupLDBIcon()` 误判 `type(LibStub) ~= "function"`（`LibStub` 实为带 `__call` 元表的 `table`）导致 `LibDBIcon-1.0` 按钮始终跳过注册、MBB 无法收录的缺陷，同时修复 `ADDON_LOADED` 后未重绑定 `DB = AddonDebugBoardDB` 导致配置未落盘的问题。
 - **MyCNLocale_SGJ** —— 适配 SharpiesGearJudge 3.9.3-Forever（移除自带 `zhCN.lua`），补全全部 2,157 条简体中文界面、设置面板、标签页与属性词条（跳过属性解析正则），并在加载/登录时动态刷新 `MSC.ShortNames`、`MSC.StatShortNames`、`MSC.PrettyNames`、`MSC.RegisteredTabs`、`StaticPopupDialogs` 及饰品备注缓存表；同步润色 23 处繁转简用语为国服习惯表达。
 
 ### 修复

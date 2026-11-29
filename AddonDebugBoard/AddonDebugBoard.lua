@@ -948,34 +948,47 @@ end
 
 local ldbIconObj
 local function SetupLDBIcon()
-    if ldbIconObj then return true end
-    if type(LibStub) ~= "function" then return false end
+    if not DB or DB ~= AddonDebugBoardDB then InitDB() end
+    if type(LibStub) ~= "table" and type(LibStub) ~= "function" then return false end
     local ldb = LibStub("LibDataBroker-1.1", true)
     local ldbicon = LibStub("LibDBIcon-1.0", true)
     if not (ldb and ldbicon) then return false end
-    local ok, o = pcall(function()
-        return ldb:NewDataObject("AddonDebugBoard", {
-            type = "launcher",
-            label = "自建插件中控台",
-            icon = "Interface\\AddOns\\AddonDebugBoard\\Media\\icon",
-            OnClick = function(_, button) HandleIconClick(button) end,
-            OnTooltipShow = function(tt)
-                if not tt then return end
-                tt:AddLine("自建插件中控台 (AddonDebugBoard)", 0.2, 1, 0.6)
-                tt:AddLine("左键：打开调试中控台", 1, 1, 1)
-                tt:AddLine("右键：一键发送完整日志到 BugSack", 1, 0.85, 0.2)
-                tt:AddLine("Shift + 右键：打开设置", 0.75, 0.75, 0.75)
-                if DB and (DB.newErrors or 0) > 0 then
-                    tt:AddLine(string.format("有 %d 条新错误待查看", DB.newErrors), 1, 0.4, 0.4)
-                end
-            end,
-        })
-    end)
-    if not (ok and o) then return false end
     if type(DB.minimap) ~= "table" then DB.minimap = { hide = false, minimapPos = DEFAULT_ANGLE, lock = false } end
-    pcall(ldbicon.Register, ldbicon, "AddonDebugBoard", o, DB.minimap)
-    if ldbicon.Refresh then pcall(ldbicon.Refresh, ldbicon, "AddonDebugBoard", DB.minimap) end
-    ldbIconObj = o
+    if DB.minimap.hide == nil then DB.minimap.hide = false end
+    if not ldbIconObj then
+        local existing = ldb.GetDataObjectByName and ldb:GetDataObjectByName("AddonDebugBoard")
+        if existing then
+            ldbIconObj = existing
+        else
+            local ok, o = pcall(function()
+                return ldb:NewDataObject("AddonDebugBoard", {
+                    type = "launcher",
+                    label = "自建插件中控台",
+                    icon = "Interface\\AddOns\\AddonDebugBoard\\Media\\icon",
+                    OnClick = function(_, button) HandleIconClick(button) end,
+                    OnTooltipShow = function(tt)
+                        if not tt then return end
+                        tt:AddLine("自建插件中控台 (AddonDebugBoard)", 0.2, 1, 0.6)
+                        tt:AddLine("左键：打开调试中控台", 1, 1, 1)
+                        tt:AddLine("右键：一键发送完整日志到 BugSack", 1, 0.85, 0.2)
+                        tt:AddLine("Shift + 右键：打开设置", 0.75, 0.75, 0.75)
+                        if DB and (DB.newErrors or 0) > 0 then
+                            tt:AddLine(string.format("有 %d 条新错误待查看", DB.newErrors), 1, 0.4, 0.4)
+                        end
+                    end,
+                })
+            end)
+            if not (ok and o) then return false end
+            ldbIconObj = o
+        end
+    end
+    if ldbicon.IsRegistered and ldbicon:IsRegistered("AddonDebugBoard") then
+        if not DB.minimap.hide and ldbicon.Show then pcall(ldbicon.Show, ldbicon, "AddonDebugBoard") end
+        if ldbicon.Refresh then pcall(ldbicon.Refresh, ldbicon, "AddonDebugBoard", DB.minimap) end
+    else
+        pcall(ldbicon.Register, ldbicon, "AddonDebugBoard", ldbIconObj, DB.minimap)
+        if not DB.minimap.hide and ldbicon.Show then pcall(ldbicon.Show, ldbicon, "AddonDebugBoard") end
+    end
     return true
 end
 
@@ -1299,10 +1312,16 @@ ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("ADDON_LOAD_FAILED")
 ev:SetScript("OnEvent", function(_, event, arg, arg2)
-    if not DB then InitDB() end
+    if not DB or DB ~= AddonDebugBoardDB then InitDB() end
     if event == "ADDON_LOADED" then
-        if arg == ADDON then InstallHooks() end
+        if arg == ADDON then
+            InitDB()
+            InstallHooks()
+            EnsureButton()
+            SetupOptionsPanel()
+        end
     elseif event == "PLAYER_ENTERING_WORLD" then
+        InitDB()
         InstallHooks()
         local kind = arg and "登录" or (arg2 and "重载" or "切换区域")
         Push("output", MAX_OUTPUT, string.format("----- 会话开始（%s）-----", kind), MAX_OUT_LEN)
@@ -1313,6 +1332,7 @@ ev:SetScript("OnEvent", function(_, event, arg, arg2)
     elseif event == "ADDON_LOAD_FAILED" then
         Push("errors", MAX_ERRORS, string.format("ADDON_LOAD_FAILED：%s —— %s", tostring(arg), tostring(arg2)), MAX_ERR_LEN)
     elseif event == "PLAYER_LOGIN" then
+        InitDB()
         InstallHooks()
         EnsureButton()
         SetupOptionsPanel()
