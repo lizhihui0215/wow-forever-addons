@@ -199,7 +199,7 @@ RenderTarget = function(target, message)
     end
     targetButton:SetShown(target ~= nil)
     statusText:SetShown(target == nil)
-    mapButton:SetShown(target ~= nil and target.Spawns ~= nil and next(target.Spawns) ~= nil)
+    mapButton:SetShown(target ~= nil and type(target.Spawns) == "table" and next(target.Spawns) ~= nil)
     nextButton:SetShown(target ~= nil and #targets > 1)
 end
 
@@ -218,8 +218,8 @@ local function RefreshSelected()
     if InCombatLockdown() then return end
     local quest = selectedQuestId and trackerData.GetQuest(selectedQuestId)
     if selectedQuestId and (
-        (trackerData.ContainsQuest and not trackerData.ContainsQuest(selectedQuestId))
-        or (tracker.IsTrackedByQuestie and not tracker.IsTrackedByQuestie(selectedQuestId))
+        (type(trackerData.ContainsQuest) == "function" and not trackerData.ContainsQuest(selectedQuestId))
+        or (type(tracker.IsTrackedByQuestie) == "function" and not tracker.IsTrackedByQuestie(selectedQuestId))
         or (quest and IsFinished(quest))
     ) then
         selectedQuestId = nil
@@ -333,11 +333,15 @@ local function Schedule()
 end
 
 local function Setup()
-    if not loader or not loader.ImportModule then return end
+    if not loader or type(loader.ImportModule) ~= "function" then return end
     tracker = loader:ImportModule("QuestieTracker")
     trackerData = loader:ImportModule("TrackerData")
     local pool = loader:ImportModule("TrackerLinePool")
-    if not (pool.ForEachQuestTitleLine and pool.HideUnusedLines and pool.UpdateQuestLines and trackerData.GetQuest) then return end
+    if type(pool) ~= "table" or type(trackerData) ~= "table" or type(tracker) ~= "table"
+        or type(pool.ForEachQuestTitleLine) ~= "function" or type(pool.HideUnusedLines) ~= "function"
+        or type(pool.UpdateQuestLines) ~= "function" or type(trackerData.GetQuest) ~= "function" then
+        return
+    end
     linePool = pool
     hooksecurefunc(pool, "HideUnusedLines", Schedule)
     hooksecurefunc(pool, "UpdateQuestLines", function(questId)

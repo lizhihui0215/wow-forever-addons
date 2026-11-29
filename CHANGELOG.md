@@ -6,6 +6,9 @@
 
 ### 修复与优化
 
+- **EA_ShiftTotal** —— 迁为 `AddOns` 一级独立插件并显式声明 EasyAuction 依赖。安装脚本先落盘独立模块，再备份旧软链和旧子目录。回滚旧布局时，将备份 `EasyAuction__EA_ShiftTotal` 放回 EasyAuction 下并恢复原一级相对软链。
+- **第三方兼容性** —— 调试台手动模式跳过聊天和 `print` 挂接，自动模式改用安全后置挂接；`/adb audit` 附上主插件版本和关键接口状态。组队汉化只处理自己的菜单和提示框，SilverDragon 汉化失败时仍将原设置表交回给 AceConfig。三系箭头用安全后置挂接补 tooltip，Baganator 未启用三系角标时保留 Sharpie 原角标。Questie 找怪遇到缺失接口或变更的数据形状时跳过相应功能。
+
 - **AddonDebugBoard / QuestieMobFocus** —— `/adb audit` 将本次会话的模块版本、异常、性能快照和代码审查意见合并写入 BugSack，验证写入和显示结果，失败时打开调试台供复制。Questie 找怪提供只读状态与刷新耗时；归因按堆栈中的自建模块顺序，支持带空格等字符的插件名。
 - **SharpieSpecArrows** —— 掷骰箭头接管改用安全后置回调，关闭接管时可恢复主插件绘制。背包关闭接管时调用原角标回调，修复升级筛选读到 `false` 时的报错。
 

@@ -183,29 +183,38 @@ local function TranslateOptionsTable(tbl, visited)
     end
 end
 
+local wrappedGetter
+local translationError
+local function TryTranslateOptions(options)
+    local ok, err = pcall(TranslateOptionsTable, options)
+    if not ok and not translationError then
+        translationError = true
+        if _G.AddonDebugBoardLog then _G.AddonDebugBoardLog("MyCNLocale_SilverDragon", tostring(err)) end
+    end
+end
+
 local function HookSilverDragon()
     if not LibStub then return end
     local ACR = LibStub("AceConfigRegistry-3.0", true)
-    if not ACR or not ACR.GetOptionsTable then return end
+    if not ACR or not ACR.GetOptionsTable or not ACR.RegisterOptionsTable then return end
     local getter = ACR:GetOptionsTable("SilverDragon")
-    if type(getter) == "function" and not ACR._cnWrappedSD then
-        ACR._cnWrappedSD = true
+    if type(getter) == "function" and getter ~= wrappedGetter then
         ACR:RegisterOptionsTable("SilverDragon", function(uiType, uiName)
-            local ok, tbl = pcall(getter, uiType, uiName)
-            if ok and type(tbl) == "table" then
-                TranslateOptionsTable(tbl)
-                return tbl
-            end
-            return nil
+            local options = getter(uiType, uiName)
+            TryTranslateOptions(options)
+            return options
         end)
+        wrappedGetter = ACR:GetOptionsTable("SilverDragon")
     elseif type(getter) == "table" then
-        TranslateOptionsTable(getter)
+        TryTranslateOptions(getter)
     end
 end
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:SetScript("OnEvent", function(self)
+ev:RegisterEvent("ADDON_LOADED")
+ev:SetScript("OnEvent", function(self, event, name)
+    if event == "ADDON_LOADED" and name ~= "SilverDragon" and name ~= "SilverDragon_Overlay" then return end
     C_Timer.After(0.5, HookSilverDragon)
-    self:UnregisterAllEvents()
+    if event == "PLAYER_LOGIN" then self:UnregisterEvent(event) end
 end)

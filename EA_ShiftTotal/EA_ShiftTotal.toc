@@ -3,7 +3,7 @@
 ## Notes: 在卖店价、拍卖价（税后）两行右侧括号内以货币图标显示背包总价。独立子插件，不修改 EasyAuction 主插件。输入 /eat 查看诊断。
 ## Author: 自制
 ## Version: 3.2
-## OptionalDeps: EasyAuction
+## Dependencies: EasyAuction
 ## SavedVariables: EA_ShiftTotalDB
 ## X-Category: Auction
 

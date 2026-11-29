@@ -16,21 +16,7 @@ file is modified, so upstream updates never overwrite these changes.
 /Applications/World of Warcraft/_forever_/Interface/AddOns/
 ```
 
-3. Three sub-addons live under their parent addon and are loaded through a top-level symlink:
-
-```bash
-cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
-mv EA_ShiftTotal EasyAuction/EA_ShiftTotal
-ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
-
-mv SharpieSpecArrows SharpiesGearJudge/SharpieSpecArrows
-ln -sfn SharpiesGearJudge/SharpieSpecArrows SharpieSpecArrows
-
-mv SharpieOffspecToast SharpiesGearJudge/SharpieOffspecToast
-ln -sfn SharpiesGearJudge/SharpieOffspecToast SharpieOffspecToast
-```
-
-4. Start the game and enable the new entries in the addon list.
+3. Start the game and enable the new entries in the addon list. Each module uses its own top-level folder. Use `./install.sh` to migrate older EA_ShiftTotal installations.
 
 ## Modules
 

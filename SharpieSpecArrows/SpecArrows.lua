@@ -386,9 +386,13 @@ local function SilentSJG()
     if not wrappedCorners[entry] then
         local original = entry.onUpdate
         entry.onUpdate = function(arrow, ...)
-            if DB and DB.Enabled and DB.BagArrows then
-                arrow:Hide()
-                return false
+            if DB and DB.Enabled and DB.BagArrows and arrow and type(arrow.Hide) == "function"
+                and type(B.API.IsCornerWidgetActive) == "function" then
+                local ok, active = pcall(B.API.IsCornerWidgetActive, OWN_ID)
+                if ok and active then
+                    arrow:Hide()
+                    return false
+                end
             end
             return original(arrow, ...)
         end
@@ -890,11 +894,24 @@ local function SlotLabelFor(link, r)
     return nil
 end
 
+local markedTooltips = setmetatable({}, { __mode = "k" })
+local clearHooked = setmetatable({}, { __mode = "k" })
+local function ClearSpecLine(tooltip)
+    markedTooltips[tooltip] = nil
+end
+
 local function AppendSpecLine(tooltip)
     if not (DB and DB.Enabled and DB.TooltipLine) then return end
-    if tooltip.__sgaLine then return end          -- already added for this tooltip content
+    if MSC and MSC.PickArrowTexture then return end
+    if not tooltip or not tooltip.GetItem or not tooltip.AddLine or not tooltip.HasScript
+        or (tooltip.IsForbidden and tooltip:IsForbidden()) or markedTooltips[tooltip] then return end
+    if not clearHooked[tooltip] then
+        if not tooltip:HasScript("OnTooltipCleared") then return end
+        tooltip:HookScript("OnTooltipCleared", ClearSpecLine)
+        clearHooked[tooltip] = true
+    end
     local _, link = tooltip:GetItem()
-    if not link then return end
+    if (issecretvalue and issecretvalue(link)) or not link then return end
     local r = Evaluate(link)
     if r == nil or r == false or not r.verdict or not r.rows or #r.rows == 0 then return end
 
@@ -910,40 +927,31 @@ local function AppendSpecLine(tooltip)
     local slot = SlotLabelFor(link, r)
     local head = slot and ("|cffaaaaaa" .. slot .. "|r  ") or ""
     tooltip:AddLine(head .. table.concat(parts, "  "), 1, 1, 1, true)
-    tooltip.__sgaLine = true
+    markedTooltips[tooltip] = true
     tooltip:Show()
 end
 
--- 主插件把「副专精」行加在「法术影响」之后（很靠下）。这里包一层它自己的
--- AddSpellImpact：在法术影响之前先把三档对比行插进去，就紧挨着上面那条
--- 「评判设定档 ↓降级」，三系对比一眼看完。只包内存里的函数，不改文件；
--- 主插件升级后本模块重新包一次。
-local function WrapSpellImpact()
-    if not MSC or type(MSC.AddSpellImpact) ~= "function" then return false end
-    if MSC.__sgaSpellWrapped then return true end
-    local orig = MSC.AddSpellImpact
-    MSC.__sgaSpellWrapped = true
-    MSC.AddSpellImpact = function(tooltip, ...)
-        pcall(AppendSpecLine, tooltip)
-        return orig(tooltip, ...)
-    end
-    return true
-end
-
+local tooltipError
 local function UpdateTooltipLine(tooltip)
-    AppendSpecLine(tooltip)
+    local ok, err = pcall(AppendSpecLine, tooltip)
+    if not ok and err ~= tooltipError then
+        tooltipError = err
+        if _G.AddonDebugBoardLog then _G.AddonDebugBoardLog(ADDON, tostring(err)) end
+    end
 end
 
 local function HookTooltips()
+    if MSC and MSC.PickArrowTexture then return end
     local names = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2" }
     for _, name in ipairs(names) do
         local tt = _G[name]
         if tt and tt.HasScript and tt:HasScript("OnTooltipSetItem") then
             tt:HookScript("OnTooltipSetItem", UpdateTooltipLine)
-            tt:HookScript("OnTooltipCleared", function(self) self.__sgaLine = nil end)
         end
     end
-    WrapSpellImpact()
+    if MSC and type(MSC.AddSpellImpact) == "function" then
+        hooksecurefunc(MSC, "AddSpellImpact", UpdateTooltipLine)
+    end
 end
 
 -- -------------------------------------------------------------

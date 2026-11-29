@@ -20,8 +20,8 @@
    这样主插件整包升级（覆盖整个目录）不会把我们自己的模块带走：
    - `AddOns/SharpieSpecArrows`（依赖 `SharpiesGearJudge`）
    - `AddOns/SharpieOffspecToast`（依赖 `SharpiesGearJudge`）
-   只有确实需要和父插件共用同一目录时才用树状（真身在父目录 + 一级相对软链），
-   目前仅 `EasyAuction/EA_ShiftTotal` + `AddOns/EA_ShiftTotal` 一条。
+   - `AddOns/EA_ShiftTotal`（依赖 `EasyAuction`）
+   只有确实需要和父插件共用同一目录时才用树状（真身在父目录 + 一级相对软链）。当前均为一级独立插件。
 
 ## 双向同步（每次改完必做）
 

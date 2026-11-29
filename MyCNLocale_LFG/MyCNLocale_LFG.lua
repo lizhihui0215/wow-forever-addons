@@ -240,26 +240,38 @@ local PREFIX = {
     { " %(you%)$", " (你)" },
 }
 
+local FRAME_NAMES = {
+    "LFGParentFrame", "LFGBrowseFrame", "LFGListingFrame", "LFGEnhancedOptionsFrame",
+    "LFGEnhancedBrowseTooltip", "LFGHowItShouldBeNativeConfirm", "LFGInvitePopup",
+    "LFGHowItShouldBeTutorialBubble",
+}
+
+local function IsLFGOwner(owner)
+    for _ = 1, 30 do
+        if not owner or (owner.IsForbidden and owner:IsForbidden()) then return false end
+        for _, name in ipairs(FRAME_NAMES) do
+            if owner == _G[name] then return true end
+        end
+        owner = owner.GetParent and owner:GetParent()
+    end
+    return false
+end
+
 local function TranslateOpenMenus()
-    if _G.DropDownList1 and _G.DropDownList1:IsShown() then
+    if _G.DropDownList1 and _G.DropDownList1:IsShown() and IsLFGOwner(_G.UIDROPDOWNMENU_OPEN_MENU) then
         Hub.TranslateFrame(_G.DropDownList1, EXACT, PREFIX)
     end
     if _G.Menu and _G.Menu.GetManager then
         local mgr = _G.Menu.GetManager()
         if mgr and mgr.GetOpenMenu then
             local openMenu = mgr:GetOpenMenu()
-            if openMenu then
+            if openMenu and openMenu.GetOwnerRegion and IsLFGOwner(openMenu:GetOwnerRegion()) then
                 Hub.TranslateFrame(openMenu, EXACT, PREFIX)
             end
         end
     end
 end
 
-local FRAME_NAMES = {
-    "LFGParentFrame", "LFGBrowseFrame", "LFGListingFrame", "LFGEnhancedOptionsFrame",
-    "LFGEnhancedBrowseTooltip", "LFGHowItShouldBeNativeConfirm", "LFGInvitePopup",
-    "LFGHowItShouldBeTutorialBubble",
-}
 local POPUP_NAMES = { "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4" }
 
 local function TranslateAllLFG()
@@ -282,7 +294,8 @@ local function TranslateAllLFG()
     end
     if translatedAny then
         TranslateOpenMenus()
-        if _G.GameTooltip and _G.GameTooltip:IsShown() then
+        if _G.GameTooltip and _G.GameTooltip:IsShown() and _G.GameTooltip.GetOwner
+            and IsLFGOwner(_G.GameTooltip:GetOwner()) then
             Hub.TranslateFrame(_G.GameTooltip, EXACT, PREFIX)
         end
     end

@@ -2,11 +2,12 @@ local _, addon = ...
 
 function addon.GetTargets(quest)
     local targets, seen = {}, {}
-    for _, objective in ipairs(quest.Objectives or {}) do
-        if not objective.Completed then
+    if type(quest.Objectives) ~= "table" then return targets end
+    for _, objective in ipairs(quest.Objectives) do
+        if type(objective) == "table" and not objective.Completed and type(objective.spawnList) == "table" then
             local sources = {}
-            for _, spawn in pairs(objective.spawnList or {}) do
-                if spawn.Hostile == true and type(spawn.Id) == "number" and type(spawn.Name) == "string"
+            for _, spawn in pairs(objective.spawnList) do
+                if type(spawn) == "table" and spawn.Hostile == true and type(spawn.Id) == "number" and type(spawn.Name) == "string"
                     and #spawn.Name > 0 and #spawn.Name <= 160 and not spawn.Name:find("[%c;%[%]]") then
                     sources[#sources + 1] = spawn
                 end
@@ -39,9 +40,10 @@ function addon.FindSpawn(spawns, zones, hbd, canSetWaypoint)
     local bestMap, bestX, bestY, bestDistance
     for areaId, points in pairs(spawns) do
         local mapId = zones:GetUiMapIdByAreaId(areaId)
-        if mapId and canSetWaypoint(mapId) then
+        if mapId and type(points) == "table" and canSetWaypoint(mapId) then
             for _, point in ipairs(points) do
-                local x, y = point[1], point[2]
+                local x, y
+                if type(point) == "table" then x, y = point[1], point[2] end
                 if type(x) == "number" and type(y) == "number" and x > 0 and x <= 100 and y > 0 and y <= 100 then
                     x, y = x / 100, y / 100
                     local distance = math.huge

@@ -13,6 +13,7 @@ MSG=""
 SIMPLE_ADDONS=(
   AHProfitExport
   EA2GIBridge
+  EA_ShiftTotal
   GI_BaganatorCompat
   MyCNLocale
   MyCNLocale_BuyEmAll
@@ -31,10 +32,6 @@ SIMPLE_ADDONS=(
   SharpieOffspecToast
   SharpieLevelWeights
   QuestieMobFocus
-)
-
-NESTED_ADDONS=(
-  "EasyAuction:EA_ShiftTotal"
 )
 
 usage() {
@@ -101,17 +98,11 @@ echo "客户端: $GAME_DIR"
 [ "$DRY" -eq 1 ] && echo ">>> DRY RUN：只打印动作"
 
 for name in "${SIMPLE_ADDONS[@]}"; do
-  sync_one "$ADDONS_DIR/$name" "$REPO_DIR/$name"
-done
-
-for pair in "${NESTED_ADDONS[@]}"; do
-  parent="${pair%%:*}"; name="${pair##*:}"
-  if [ -d "$ADDONS_DIR/$parent/$name" ]; then
-    sync_one "$ADDONS_DIR/$parent/$name" "$REPO_DIR/$name"
-  elif [ -d "$ADDONS_DIR/$name" ] && [ ! -L "$ADDONS_DIR/$name" ]; then
-    sync_one "$ADDONS_DIR/$name" "$REPO_DIR/$name"
+  src="$ADDONS_DIR/$name"
+  if [ "$name" = "EA_ShiftTotal" ] && [ ! -d "$src" ]; then
+    sync_one "$ADDONS_DIR/EasyAuction/EA_ShiftTotal" "$REPO_DIR/$name"
   else
-    log "跳过：游戏侧缺少 $name"
+    sync_one "$src" "$REPO_DIR/$name"
   fi
 done
 

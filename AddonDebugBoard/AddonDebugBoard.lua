@@ -18,7 +18,7 @@ local pendingRefresh
 local minimapBtn, ldbIconObj, ldbBadge
 
 local UpdateBadge, Refresh, UpdateTabs, scheduleRefresh, SyncBugGrabber, SendReportToBugSack, RunFullSelfCheck
-local CreatePanel, reportOverride
+local CreatePanel, AutoMode, reportOverride
 
 -- -------------------------------------------------------------
 -- 自建模块、快捷命令与依赖清单
@@ -302,25 +302,46 @@ local function ShouldCapture(msg)
     return false
 end
 
-local function InstallPrintHook()
-    local orig = _G.print
-    if type(orig) ~= "function" then return end
-    _G.print = function(...)
-        if DB and (DB.autoMode or DB.capturePrint) then
-            local okCol, text = pcall(function(...)
-                local n = select("#", ...)
-                local parts = {}
-                for i = 1, n do
-                    local v = select(i, ...)
-                    if v ~= nil then parts[#parts + 1] = tostring(v) end
-                end
-                return table.concat(parts, " ")
-            end, ...)
-            if okCol and text and text ~= "" and not text:find("[中控台]", 1, true) and not text:find("[DebugBoard]", 1, true) then
-                pcall(Push, "output", MAX_OUTPUT, text, MAX_OUT_LEN)
-            end
+local function AssemblePrint(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        local value = select(i, ...)
+        if issecretvalue and issecretvalue(value) then return end
+        if value ~= nil then parts[#parts + 1] = tostring(value) end
+    end
+    return table.concat(parts, " ")
+end
+
+local function CapturePrint(...)
+    if not DB or DB.paused or not (DB.autoMode or DB.capturePrint) then return end
+    local ok, text = pcall(AssemblePrint, ...)
+    if ok and text and text ~= "" and not text:find("[中控台]", 1, true) and not text:find("[DebugBoard]", 1, true) then
+        pcall(Push, "output", MAX_OUTPUT, text, MAX_OUT_LEN)
+    end
+end
+
+local function CaptureChat(_, msg)
+    if not DB or DB.paused or (issecretvalue and issecretvalue(msg)) then return end
+    if type(msg) == "string" and ShouldCapture(msg) then
+        pcall(Push, "output", MAX_OUTPUT, msg, MAX_OUT_LEN)
+    end
+end
+
+local printHooked, chatHooked
+local function InstallOutputHooks()
+    if type(hooksecurefunc) ~= "function" then return end
+    if not printHooked and (DB.autoMode or DB.capturePrint) and type(_G.print) == "function" then
+        local ok, err = pcall(hooksecurefunc, "print", CapturePrint)
+        printHooked = ok
+        if not ok then Push("output", MAX_OUTPUT, "[AddonDebugBoard] " .. tostring(err), MAX_OUT_LEN) end
+    end
+    if not chatHooked and (DB.autoMode or DB.captureAllChat) then
+        local frame = _G.DEFAULT_CHAT_FRAME
+        if frame and type(frame.AddMessage) == "function" then
+            local ok, err = pcall(hooksecurefunc, frame, "AddMessage", CaptureChat)
+            chatHooked = ok
+            if not ok then Push("output", MAX_OUTPUT, "[AddonDebugBoard] " .. tostring(err), MAX_OUT_LEN) end
         end
-        return orig(...)
     end
 end
 
@@ -342,6 +363,7 @@ local function OnBugGrabbed()
 end
 
 local function InstallHooks()
+    InstallOutputHooks()
     if hooksInstalled then return end
     hooksInstalled = true
 
@@ -359,23 +381,6 @@ local function InstallHooks()
             end)
         end
     end
-
-    local frame = _G.DEFAULT_CHAT_FRAME
-    if frame and type(frame.AddMessage) == "function" then
-        local orig = frame.AddMessage
-        frame.AddMessage = function(self, msg, ...)
-            -- 常规手动模式下零闭包、零 pcall 直接透传
-            if DB and not DB.paused and (DB.autoMode or DB.captureAllChat)
-                and type(msg) == "string" and not (issecretvalue and issecretvalue(msg)) then
-                if ShouldCapture(msg) then
-                    pcall(Push, "output", MAX_OUTPUT, msg, MAX_OUT_LEN)
-                end
-            end
-            return orig(self, msg, ...)
-        end
-    end
-
-    InstallPrintHook()
 end
 
 -- -------------------------------------------------------------
@@ -651,12 +656,40 @@ local function RenderEnv()
 end
 
 local AUDIT_FINDINGS = {
-    "维护性 · 自建模块独立部署，依赖或挂接点变动时优先补回归。Questie 找怪读取 TrackerLinePool 和刷怪数据，升级 Questie 后复查任务行复用、任务完成和战斗后恢复。",
+    "升级保留 · 全部自建插件位于 AddOns 一级独立目录。EasyAuction 总价提示已迁出主插件目录。第三方升级后，重新加载界面并检查下方接口与当前版本。",
+    "Questie 兼容 · 找怪读取内部追踪行与刷怪数据。升级后复查任务行复用、目标完成和战斗后恢复；接口缺少时停用挂接，数据结构变化时可能无法定位。",
     "主插件影响 · 三系箭头的背包与掷骰接管可在会话内关闭。练级权重、拍卖价桶和部分汉化调整主插件的内存行为，适配主插件新版时需复查。",
     "帧耗时 · /ahprofit 的排名计算仍由 EasyAuction 同步执行，随后才分帧导出。先记录大型市场执行排名的峰值，决定是否需要主插件提供可分批的排名接口。",
     "后台刷新 · 组队汉化低频检查面板状态。可在测出明显峰值后按可见性启停；Questie 找怪按事件刷新，优先实测任务列表更新、战斗与姓名板大量出现的场景。",
     "调试 · 报告包含本次会话自建与第三方异常。用插件版本、出错时的操作和调用堆栈一起定位，帧率和耗时为当前会话观测值。",
 }
+
+local function AddCompatibilityCheck(lines, addonName, label, valid)
+    local status = "未加载"
+    if AddonLoaded(addonName) then status = valid and "接口存在" or "接口缺失，需复查" end
+    lines[#lines + 1] = ("  %s %s · %s · %s"):format(addonName, AddonVersion(addonName) or "—", label, status)
+end
+
+local function AddCompatibilityChecks(lines)
+    lines[#lines + 1] = "【第三方升级兼容检查】"
+    local ea = _G.EasyAuctionAPI
+    AddCompatibilityCheck(lines, "EasyAuction", "行情 API",
+        type(ea) == "table" and type(ea.GetRecord) == "function" and type(ea.GetLatest) == "function")
+    local gi = _G.GearInsightForever
+    local prices = gi and gi.Prices
+    AddCompatibilityCheck(lines, "GearInsight_Forever", "扫描价与背包接口",
+        type(prices) == "table" and type(prices.SetScan) == "function"
+        and type(gi.BagButtons) == "table" and type(gi.BagButtons.Attach) == "function")
+    local baganator = _G.Baganator and _G.Baganator.API
+    AddCompatibilityCheck(lines, "Baganator", "角标注册接口",
+        type(baganator) == "table" and type(baganator.RegisterCornerWidget) == "function")
+    local sharpie = _G.MSC
+    AddCompatibilityCheck(lines, "SharpiesGearJudge", "装备评分与副天赋接口",
+        type(sharpie) == "table" and type(sharpie.EvaluateUpgrade) == "function"
+        and type(sharpie.WithSpecGroup) == "function")
+    lines[#lines + 1] = "  接口存在仅代表通过加载检查，功能兼容还需实际操作。"
+    lines[#lines + 1] = ""
+end
 
 local function AddMapDiagnostics(lines)
     if not AddonLoaded("OpenMap") then return end
@@ -685,6 +718,7 @@ local function AddAuditDetails(lines)
     lines[#lines + 1] = "【维护审查与改进】"
     for _, finding in ipairs(AUDIT_FINDINGS) do lines[#lines + 1] = finding end
     lines[#lines + 1] = ""
+    AddCompatibilityChecks(lines)
     lines[#lines + 1] = "【当前会话性能快照】"
     local fps = GetFramerate and GetFramerate()
     if type(fps) == "number" then lines[#lines + 1] = ("当前帧率 %.1f FPS"):format(fps) end
@@ -1550,13 +1584,16 @@ end
 SLASH_ADDONDEBUGBOARD1 = "/adb"
 SLASH_ADDONDEBUGBOARD2 = "/dbgboard"
 
-function AutoMode(v)
+AutoMode = function(v)
     if not DB or DB ~= AddonDebugBoardDB then InitDB() end
     if v == nil then v = not DB.autoMode end
     DB.autoMode = v and true or false
     DB.capturePrint = DB.autoMode
     DB.captureAllChat = DB.autoMode
-    if DB.autoMode then DB.paused = false end
+    if DB.autoMode then
+        DB.paused = false
+        InstallOutputHooks()
+    end
     if panel and panel:IsShown() then Refresh() end
     return DB.autoMode
 end

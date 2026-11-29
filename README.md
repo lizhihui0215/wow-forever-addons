@@ -15,7 +15,7 @@ WOW/
 ├── AHProfitExport/            # 拍卖行专业利润导出
 ├── EA2GIBridge/               # EasyAuction → GearInsight 价格桥
 ├── GI_BaganatorCompat/        # GI 清背包按钮 · Baganator 兼容层
-├── EA_ShiftTotal/             # EasyAuction 括号总价（真身，实际放 EasyAuction/ 下）
+├── EA_ShiftTotal/             # EasyAuction 括号总价（独立一级插件）
 ├── SharpieSpecArrows/         # Sharpie 三系箭头（独立一级插件）
 ├── SharpieOffspecToast/       # 副天赋拾取蓝框提示（独立一级插件）
 ├── SharpieLevelWeights/       # 练级权重矫正（护甲/敏捷/抗性）
@@ -46,8 +46,8 @@ cd /Users/lizhihui/Workspace/WOW
 ./install.sh             # 备份同名目录后部署到客户端
 ```
 
-脚本会跳过内容已一致的目录，处理 EA_ShiftTotal 的一级软链，并把被替换的目录备份到
-`~/Documents/WoW插件备份/<时间>-install.<唯一后缀>/`。旧目录和软链的备份使用不同名称。
+安装脚本把各模块装为一级目录，跳过一致的目录，并把替换的内容备份到
+`~/Documents/WoW插件备份/<时间>-install.<唯一后缀>/`。旧版 EA_ShiftTotal 的目录和软链会分别备份。
 
 常用参数：
 
@@ -66,20 +66,7 @@ cd /Users/lizhihui/Workspace/WOW
 /Applications/World of Warcraft/_forever_/Interface/AddOns/
 ```
 
-3. 三个子插件的摆放：
-
-```bash
-cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
-
-# SharpieSpecArrows / SharpieOffspecToast：直接放一级目录
-# （toc 里 ## Dependencies: SharpiesGearJudge）。主插件整包升级不会删掉它们。
-
-# EA_ShiftTotal：仍需树状，真身放进 EasyAuction，再建一级软链
-mv EA_ShiftTotal EasyAuction/EA_ShiftTotal
-ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
-```
-
-4. 启动游戏，在插件列表里勾选本次新增的条目。首次进游戏后：
+3. 启动游戏，在插件列表里勾选本次新增的条目。首次进游戏后：
    - `/eagib status` —— 确认 EasyAuction 与 GearInsight 两边就绪
    - `/ahprofit` —— 导出专业利润，之后 `/reload` 存盘
    - `/sgjarrows` —— 查看三系箭头状态
@@ -127,26 +114,22 @@ ln -sfn EasyAuction/EA_ShiftTotal EA_ShiftTotal
 
 ```bash
 cd /Users/lizhihui/Workspace/WOW
-./sync.sh --check   # 检查仓库状态、客户端文件差异和一级软链
+./sync.sh --check   # 检查仓库状态与客户端文件差异
 ./sync.sh           # 游戏 → 仓库 → commit → push
 ```
 
-- 在客户端中调试后，`sync.sh` 把 `AddOns` 里的新版本覆盖回仓库，自动识别 EA_ShiftTotal 的树状路径
+- 在客户端中调试后，`sync.sh` 把 `AddOns` 里的新版本覆盖回仓库，兼容读取 EA_ShiftTotal 的旧版路径
 - 无变化会跳过提交；不想推送加 `--no-push`，自定义提交信息加 `-m "..."`
 - 反过来在仓库里改完，用 `./install.sh` 部署回客户端
-- 两边拉完跑 `./verify-sync.sh` 校验自建模块的内容和 EA_ShiftTotal 的一级软链
+- 两边拉完跑 `./verify-sync.sh` 校验自建模块的内容和 EA_ShiftTotal 的独立目录
 
 ## 卸载
 
 ```bash
-cd "/Applications/World of Warcraft/_forever_/Interface/AddOns"
-rm -rf AHProfitExport EA2GIBridge GI_BaganatorCompat MyCNLocale MyCNLocale_* \
-       EA_ShiftTotal SharpieSpecArrows SharpieOffspecToast AddonDebugBoard \
-       EasyAuction/EA_ShiftTotal \
-       SharpiesGearJudge/SharpieSpecArrows SharpiesGearJudge/SharpieOffspecToast
+./install.sh --uninstall
 ```
 
-删掉软链与真身后，游戏内不会再加载这些模块；对应的 `WTF/Account/<账号>/SavedVariables/` 存档可保留，重新安装即恢复配置。
+卸载脚本先备份插件文件。重新安装时可以继续使用游戏里的插件设置。
 
 ## 验收状态
 

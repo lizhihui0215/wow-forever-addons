@@ -7,7 +7,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="${WOW_DIR:-/Applications/World of Warcraft/_forever_}"
 
 SIMPLE_ADDONS=(
-  AHProfitExport EA2GIBridge GI_BaganatorCompat
+  AHProfitExport EA2GIBridge EA_ShiftTotal GI_BaganatorCompat
   MyCNLocale MyCNLocale_BuyEmAll MyCNLocale_Details MyCNLocale_DetailsPlugins
   MyCNLocale_EasyMarks MyCNLocale_GSE MyCNLocale_ItemRack MyCNLocale_MBB
   MyCNLocale_SGJ MyCNLocale_SilverDragon MyCNLocale_LFG MyCNLocale_FDJ SharpieLevelWeights
@@ -15,10 +15,6 @@ SIMPLE_ADDONS=(
   SharpieSpecArrows SharpieOffspecToast
   QuestieMobFocus
 )
-NESTED_ADDONS=(
-  "EasyAuction:EA_ShiftTotal"
-)
-
 usage() { echo "用法: ./verify-sync.sh [--game <路径>]"; }
 
 while [ $# -gt 0 ]; do
@@ -57,25 +53,12 @@ echo "客户端: $GAME_DIR"
 echo
 echo "[普通插件]"
 for name in "${SIMPLE_ADDONS[@]}"; do
-  check_pair "$REPO_DIR/$name" "$ADDONS_DIR/$name" "$name"
-done
-
-echo
-echo "[子插件（树状）]"
-for pair in "${NESTED_ADDONS[@]}"; do
-  parent="${pair%%:*}"; name="${pair##*:}"
-  target="$ADDONS_DIR/$parent/$name"
-  entry="$ADDONS_DIR/$name"
-  if [ -d "$target" ]; then
-    if [ ! -L "$entry" ] || [ "$(readlink "$entry")" != "$parent/$name" ]; then
-      printf '  %-28s %s\n' "$parent/$name" "✗ 客户端一级软链缺失或目标错误"
-      FAILED=$((FAILED+1))
-      continue
-    fi
-  else
-    target="$entry"
+  if [ "$name" = "EA_ShiftTotal" ] && [ -L "$ADDONS_DIR/$name" ]; then
+    printf '  %-28s %s\n' "$name" "✗ 仍使用软链，运行 ./install.sh 迁移"
+    FAILED=$((FAILED+1))
+    continue
   fi
-  check_pair "$REPO_DIR/$name" "$target" "$parent/$name"
+  check_pair "$REPO_DIR/$name" "$ADDONS_DIR/$name" "$name"
 done
 
 echo

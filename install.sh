@@ -14,6 +14,7 @@ BACKUP_CREATED=0
 SIMPLE_ADDONS=(
   AHProfitExport
   EA2GIBridge
+  EA_ShiftTotal
   GI_BaganatorCompat
   MyCNLocale
   MyCNLocale_BuyEmAll
@@ -32,11 +33,6 @@ SIMPLE_ADDONS=(
   SharpieOffspecToast
   SharpieLevelWeights
   QuestieMobFocus
-)
-
-# 子插件：真身放父插件目录下，AddOns 一级建软链（客户端只扫一级）
-NESTED_ADDONS=(
-  "EasyAuction:EA_ShiftTotal"
 )
 
 usage() {
@@ -156,28 +152,10 @@ if [ "$MODE" = "install" ]; then
     install_dir "$src" "$dst"
   done
 
-  head2 "子插件（树状 + 软链）"
-  for pair in "${NESTED_ADDONS[@]}"; do
-    parent="${pair%%:*}"
-    name="${pair##*:}"
-    src="$REPO_DIR/$name"
-    [ -d "$src" ] || { echo "  跳过：仓库缺少 $name" >&2; continue; }
-    if [ ! -d "$ADDONS_DIR/$parent" ]; then
-      echo "  跳过 $name：父插件 $parent 未安装（请先从 CurseForge/新手盒子装好）" >&2
-      continue
-    fi
-    install_dir "$src" "$ADDONS_DIR/$parent/$name"
-    if [ -L "$ADDONS_DIR/$name" ] && [ "$(readlink "$ADDONS_DIR/$name")" = "$parent/$name" ]; then
-      continue
-    fi
-    backup_path "$ADDONS_DIR/$name"
-    if [ "$DRY" -eq 1 ]; then
-      log "建软链 $name → $parent/$name"
-    else
-      ln -sfn "$parent/$name" "$ADDONS_DIR/$name"
-      log "已建软链 $name → $parent/$name"
-    fi
-  done
+  # 独立目录落盘后才移走 EasyAuction 内的旧版本。
+  if [ -f "$REPO_DIR/EA_ShiftTotal/EA_ShiftTotal.toc" ]; then
+    backup_path "$ADDONS_DIR/EasyAuction/EA_ShiftTotal"
+  fi
 
   head2 "完成"
   log "重启客户端后，在插件列表确认：EA_ShiftTotal、SharpieSpecArrows、SharpieOffspecToast、MyCNLocale"
@@ -191,13 +169,7 @@ elif [ "$MODE" = "uninstall" ]; then
     backup_path "$dst"
   done
 
-  head2 "移除子插件"
-  for pair in "${NESTED_ADDONS[@]}"; do
-    parent="${pair%%:*}"
-    name="${pair##*:}"
-    backup_path "$ADDONS_DIR/$name"
-    backup_path "$ADDONS_DIR/$parent/$name"
-  done
+  backup_path "$ADDONS_DIR/EasyAuction/EA_ShiftTotal"
 
   head2 "完成"
   log "已移除，游戏中不会再加载这些模块；存档仍保留在 WTF 里"
