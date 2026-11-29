@@ -1,5 +1,6 @@
 if GetLocale() ~= "zhCN" then return end
 
+local Hub = _G.MyCNLocale
 local MAP = {
     ["SilverDragon"] = "SilverDragon 稀有怪监控",
     ["About"] = "关于",
@@ -210,10 +211,38 @@ local function HookSilverDragon()
     end
 end
 
+local HISTORY_EXACT = { ["None seen"] = "暂无发现" }
+local HISTORY_PREFIX = { { "^(%d+) seen$", "已发现 %1 个" } }
+local watchedHistory, watchedHistoryFrame
+
+local function TranslateHistoryTitle(frame)
+    Hub.TranslateFrame(frame.title, HISTORY_EXACT, HISTORY_PREFIX)
+end
+
+local function WatchHistoryFrame()
+    local frame = _G.SilverDragonHistoryFrame
+    if not frame or frame == watchedHistoryFrame or type(frame.RefreshForContents) ~= "function" then return end
+    watchedHistoryFrame = frame
+    hooksecurefunc(frame, "RefreshForContents", TranslateHistoryTitle)
+    TranslateHistoryTitle(frame)
+end
+
+local function WatchHistory()
+    local ace = LibStub and LibStub("AceAddon-3.0", true)
+    local core = ace and ace:GetAddon("SilverDragon", true)
+    local history = core and core:GetModule("History", true)
+    if history and history ~= watchedHistory and type(history.CreateWindow) == "function" then
+        watchedHistory = history
+        hooksecurefunc(history, "CreateWindow", WatchHistoryFrame)
+    end
+    WatchHistoryFrame()
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("ADDON_LOADED")
 ev:SetScript("OnEvent", function(self, event, name)
+    if event == "PLAYER_LOGIN" or name == "SilverDragon_History" then WatchHistory() end
     if event == "ADDON_LOADED" and name ~= "SilverDragon" and name ~= "SilverDragon_Overlay" then return end
     C_Timer.After(0.5, HookSilverDragon)
     if event == "PLAYER_LOGIN" then self:UnregisterEvent(event) end

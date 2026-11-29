@@ -6,7 +6,7 @@
 ## Notes-zhCN: 运行时汉化 SilverDragon 与地图覆盖模块的全部设置菜单（主插件更新不覆盖）。
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## Author: LocalCN
-## Version: 1.0.0
+## Version: 1.0.1
 ## Dependencies: MyCNLocale
 ## OptionalDeps: SilverDragon, SilverDragon_Overlay
 

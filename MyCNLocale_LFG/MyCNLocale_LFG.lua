@@ -58,6 +58,7 @@ local EXACT = {
     ["No listings found. Try another activity or refresh."] = "未找到招募，请切换活动或点击刷新。",
     ["No listings match your filters."] = "没有符合当前筛选条件的招募。",
     ["No loaded listings match these dungeons."] = "已加载的招募中无匹配这些副本的条目。",
+    ["Matching details are unavailable during chat restrictions."] = "聊天受限时无法显示匹配详情。",
     ["Couldn't load listings. Click Refresh to try again."] = "无法加载招募列表，请点击刷新重试。",
     ["Unnamed listing"] = "未命名招募",
     ["Create listing"] = "创建招募",
@@ -191,6 +192,7 @@ local EXACT = {
     ["Refresh for listings, or Next."] = "请先刷新招募列表，或点击「下一步」。",
     ["Select a listing, or Next."] = "请先选中一条招募，或点击「下一步」。",
     ["No LFG chats yet."] = "暂无寻求组队对话。",
+    ["No LFG whispers yet."] = "暂无组队密语。",
     ["Not available here."] = "此处不可用。",
     ["Open the highlighted tab or panel to continue."] = "请打开高亮显示的标签页或面板以继续。",
     ["Toggle features and accessibility options."] = "切换功能开关与辅助选项。",
@@ -212,11 +214,20 @@ local EXACT = {
     ["Show groups and players matching any selected playstyle."] = "显示符合所选玩法风格的队伍与玩家。",
     ["Show groups with an open spot for every selected role. This filters groups only."] = "仅显示缺少所选全部职责的队伍（仅筛选队伍）。",
     ["Show groups with every selected role. This filters groups only."] = "仅显示已包含所选全部职责的队伍（仅筛选队伍）。",
+    ["Filters the player list only."] = "仅筛选玩家列表。",
     ["Show players of any role."] = "显示任意职责的玩家。",
+    ["No confirmed open roles. Hover Auto match for details."] = "暂无已确认的空缺职责。将鼠标移到“自动匹配”上可查看详情。",
+    ["Changing a role selection turns Auto match off."] = "更改职责筛选会关闭自动匹配。",
+    ["Auto match uses the highlighted role choices for your party. Flexible roles occupy one seat. Changing a role filter turns Auto match off."] = "自动匹配使用队伍中高亮的职责选项。可担任多个职责的玩家只占一个位置。更改职责筛选会关闭自动匹配。",
     ["Sort by the activity shown in each listing."] = "按招募显示的活动排序。",
     ["Sort by the solo player's level or the group leader's level."] = "按单人玩家等级或队长等级排序。",
     ["Sort players by role, then group players of the same role by class."] = "先按职责排序，再按职业分组。",
 }
+
+local ROLE_SELECTION = "^Show players offering any of: ([%a, ]+)%.$"
+local function TranslateRoleSelection(roles)
+    return "显示可担任以下职责的玩家：" .. roles:gsub("%a+", EXACT):gsub(", ", "、") .. "。"
+end
 
 local PREFIX = {
     { "^(%d+) listings?$", "%1 条招募" },
@@ -230,7 +241,21 @@ local PREFIX = {
     { "^(%d+) min ago$", "%1 分钟前" },
     { "^(%d+) hr ago$", "%1 小时前" },
     { "^To (.-): $", "发给 %1：" },
-    { "^Show players offering any of: ", "显示可担任以下职责的玩家：" },
+    { ROLE_SELECTION, TranslateRoleSelection },
+    { "^Filters the player list only%.(\n\n.+)$", function(details)
+        return EXACT["Filters the player list only."] .. details:gsub("[^\n]+", function(line)
+            local roles = line:match(ROLE_SELECTION)
+            return EXACT[line] or (roles and TranslateRoleSelection(roles))
+        end)
+    end },
+    { "^(.-)%. The game's default choices remain checked%. Click Refresh to apply any additional selections%.$", function(languages)
+        local selected = languages == "No languages selected" and EXACT["No languages selected."]
+            or languages:gsub("[^,]+", function(language)
+                language = language:match("^%s*(.-)%s*$")
+                return EXACT[language] or language
+            end):gsub(",", "、") .. "。"
+        return selected .. "游戏默认语言会保持勾选。点击刷新以应用新增的语言。"
+    end },
     { "^Displaying ", "正在显示 " },
     { "^Hiding ", "已隐藏 " },
     { "^No filter for ", "未筛选 " },
@@ -255,6 +280,59 @@ local function IsLFGOwner(owner)
         owner = owner.GetParent and owner:GetParent()
     end
     return false
+end
+
+local function InCombat()
+    return InCombatLockdown and InCombatLockdown()
+end
+
+local function TranslateMenuEntry(frame)
+    if not InCombat() then Hub.TranslateFrame(frame, EXACT, PREFIX) end
+end
+
+local function LocalizeMenu(description)
+    if not description or not description.EnumerateElementDescriptions then return end
+    for _, entry in description:EnumerateElementDescriptions() do
+        if entry.AddInitializer then entry:AddInitializer(TranslateMenuEntry) end
+    end
+end
+
+local function LocalizeDropdown(dropdown)
+    if not dropdown then return end
+    Hub.TranslateFrame(dropdown.Text, EXACT, PREFIX, 0, true)
+    if dropdown.GetMenuDescription and dropdown.RegisterMenu then
+        LocalizeMenu(dropdown:GetMenuDescription())
+        hooksecurefunc(dropdown, "RegisterMenu", function(_, description)
+            if not InCombat() then LocalizeMenu(description) end
+        end)
+    end
+end
+
+local watchedTooltip, watchedPanel
+local function TranslateTooltipLine(tooltip, line)
+    if not InCombat() then
+        Hub.TranslateFrame(_G[tooltip:GetName() .. "TextLeft" .. line], EXACT, PREFIX)
+    end
+end
+
+local function WatchBrowse(lfg)
+    local tooltip = _G.LFGEnhancedBrowseTooltip
+    if tooltip and tooltip ~= watchedTooltip then
+        watchedTooltip = tooltip
+        -- Before the addon's final Show(), so the tooltip sizes itself around the translated lines.
+        hooksecurefunc(tooltip, "SetText", function(self) TranslateTooltipLine(self, 1) end)
+        hooksecurefunc(tooltip, "AddLine", function(self) TranslateTooltipLine(self, self:NumLines()) end)
+    end
+    if not tooltip or watchedPanel or not lfg or not lfg.GetTutorialContext then return end
+    local context = lfg.GetTutorialContext()
+    if not context or not context.panel then return end
+    watchedPanel = context.panel
+    local targets = context.targets or {}
+    LocalizeDropdown(targets.playerRole and targets.playerRole.frame)
+    LocalizeDropdown(targets.playstyle)
+    LocalizeDropdown(watchedPanel.languageDropdown)
+    Hub.TranslateFrame(watchedPanel.resultCount, EXACT, PREFIX, 0, true)
+    Hub.TranslateFrame(watchedPanel.whispersButton and watchedPanel.whispersButton.label, EXACT, PREFIX, 0, true)
 end
 
 local function TranslateOpenMenus()
@@ -286,7 +364,12 @@ local function TranslateFrames(names, invitesOnly)
         local frame = _G[name]
         if frame and (not frame.IsForbidden or not frame:IsForbidden()) then
             if not invitesOnly and not watchedFrames[frame] and frame.HookScript then
-                frame:HookScript("OnShow", ScheduleTranslation)
+                frame:HookScript("OnShow", function(self)
+                    if InCombat() then return end
+                    WatchBrowse(_G.LFGEnhanced)
+                    Hub.TranslateFrame(self, EXACT, PREFIX)
+                    ScheduleTranslation()
+                end)
                 frame:HookScript("OnHide", ScheduleTranslation)
                 watchedFrames[frame] = true
             end
@@ -309,10 +392,11 @@ local function StopVisibleTicker()
 end
 
 local function RefreshVisible()
-    if InCombatLockdown and InCombatLockdown() then
+    if InCombat() then
         StopVisibleTicker()
         return
     end
+    WatchBrowse(_G.LFGEnhanced)
     local finderShown = TranslateFrames(FRAME_NAMES)
     local inviteShown = TranslateFrames(POPUP_NAMES, true)
     if not finderShown and not inviteShown then
@@ -337,7 +421,7 @@ local function RunDeferredTranslation()
 end
 
 ScheduleTranslation = function()
-    if InCombatLockdown and InCombatLockdown() then return end
+    if InCombat() then return end
     if pending then return end
     pending = true
     C_Timer.After(0, RefreshVisible)

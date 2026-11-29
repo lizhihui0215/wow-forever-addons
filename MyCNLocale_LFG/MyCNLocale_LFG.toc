@@ -6,7 +6,7 @@
 ## Notes-zhCN: 运行时全面汉化 LFG - How It Should Be 的主界面、筛选器、下拉菜单、密语收件箱、详情面板与选项窗口（主插件更新不覆盖）。
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## Author: LocalCN
-## Version: 1.0.0
+## Version: 1.0.1
 ## Dependencies: MyCNLocale
 ## OptionalDeps: LFG - How It Should Be
 
