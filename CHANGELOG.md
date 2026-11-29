@@ -24,7 +24,8 @@
   - 修复 `ev:RegisterEvent("ADDON_LOAD_FAILED")` 在本服 1.60.1 客户端因未知事件直接抛错中断脚本、导致事件监听、小地图图标与 `AddonDebugBoardLog` 均未执行的致命问题；所有事件注册改为 `pcall` 保护。
 - **MyCNLocale** —— 在 `TranslateText` 中增加 `issecretvalue` 与 `pcall` 防护，修复 1.60.1 LFG 窗口 `secret string` 比较触发的刷屏报错。
 - **MyCNLocale_SilverDragon** —— 修复重新注册 `AceConfigRegistry` 选项表时透传第 3 个字符串参数 `appName` 被当作数字 `errlvl` 参与运算导致打开 SilverDragon 设置面板抛错的问题。
-- **MyCNLocale_LFG** —— 覆盖 `InvitePopup` 组队邀请弹窗（挂在 `StaticPopup1..4` 的 `PARTY_INVITE` 与 `LFGInvitePopup`）：补全 `Group invitation`、`Group details unavailable`、`No matching current listing is available. You can still respond below.` 等邀请弹窗文案及 `PARTY_INVITE_REQUEST` 即时触发翻译。
+- **MyCNLocale_LFG** —— 覆盖 `InvitePopup` 组队邀请弹窗（挂在 `StaticPopup1..4` 的 `PARTY_INVITE` 与 `LFGInvitePopup`）以及教程气泡 `LFGHowItShouldBeTutorialBubble`：补全邀请弹窗、设置页说明、手柄设置、列表悬停提示与全部 15 条新手引导文案（共补齐 30+ 处残留英文），并监听 `PARTY_INVITE_REQUEST` 即时翻译。
+- **MyCNLocale_FDJ** —— 补齐界面剩余 3 处硬编码英文标签（`Shared Loot, low %` → `共享掉落，低概率`、`Dungeon Journal` → `地下城手册` 及调试导出提示）。
 - **MyCNLocale_SGJ** —— 适配 SharpiesGearJudge 3.9.3-Forever（移除自带 `zhCN.lua`），补全全部 2,157 条简体中文界面、设置面板、标签页与属性词条（跳过属性解析正则），并在加载/登录时动态刷新 `MSC.ShortNames`、`MSC.StatShortNames`、`MSC.PrettyNames`、`MSC.RegisteredTabs`、`StaticPopupDialogs` 及饰品备注缓存表；同步润色 23 处繁转简用语为国服习惯表达。
 
 ### 修复

@@ -88,6 +88,22 @@ local function ApplyFDJLocale()
         end
     end
 
+    -- 3b. Translate remaining hardcoded English UI labels on FDJ frames (Shared Loot, low % / Dungeon Journal)
+    local Hub = _G.MyCNLocale
+    local FDJ_HARDCODED = {
+        ["Shared Loot, low %"] = "共享掉落，低概率",
+        ["Dungeon Journal"] = "地下城手册",
+        ["Dungeon Journal debug: press Ctrl+C to copy, then paste it to the author"] = "地下城手册调试日志：按 Ctrl+C（Mac 为 Cmd+C）复制后发给作者",
+    }
+    if Hub and FDJ.frame and not FDJ._MyCN_HardcodedHooked then
+        FDJ._MyCN_HardcodedHooked = true
+        FDJ.frame:HookScript("OnShow", function(self)
+            C_Timer.After(0, function()
+                if self:IsShown() then Hub.TranslateFrame(self, FDJ_HARDCODED) end
+            end)
+        end)
+    end
+
     -- 4. Patch direct FDJ.DB display-only fields (rewardHeader, rareLabel, chestLabel, fightGroup)
     if type(FDJ.DB) == "table" then
         for _, dungeon in pairs(FDJ.DB) do
