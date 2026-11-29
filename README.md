@@ -84,7 +84,7 @@ cd /Users/lizhihui/Workspace/WOW
 | `SharpieSpecArrows` | 1.0.0 | 给 Sharpie's Gear Judge 加三系提升箭头（惩戒绿 / 神圣蓝 / 防护橙），覆盖背包角标、roll 框、tooltip | `/sgjarrows` | SharpiesGearJudge |
 | `SharpieOffspecToast` | 1.0.0 | 拾取到对副天赋也是提升的装备时弹蓝框卡提示，只提示不装备；绿卡已弹时不重复 | `/sot`、`/sot on/off`、`/sot threshold 3`、`/sot test` | SharpiesGearJudge |
 | `SharpieLevelWeights` | 1.0.0 | 只对 Sharpie 练级档生效：护甲×4、敏捷×0.15、耐力×1.25、智力×0.8、火抗 2 分/点，让「−129 护甲换 +7 智力」被判成降级 | `/sgjw`、`/sgjw on/off`、`/sgjw reset`、`/sgjw armor 4` | SharpiesGearJudge |
-| `QuestieMobFocus` | 1.0.0 | 在 Questie 追踪器单选任务，点卡片选中附近怪物，点「地图」标记刷新点 | `/qmf` 取消找怪 | Questie |
+| `QuestieMobFocus` | 1.1.0 | 在 Questie 追踪器单选任务。左键图标选怪并尝试打团队标记，右键导航到刷新点。脱战后可拖动标题栏并按角色记住位置 | `/qmf` 取消找怪，`/qmf reset` 重置位置 | Questie |
 | `AddonDebugBoard` | 1.0.0 | 小地图按钮打开调试台：Lua 报错（按来源插件分组、可导 BugSack）、自研模块日志（默认手动记录，调试时 `/adb auto on` 全量采集，错误带 debugstack 堆栈）、加载状态、环境信息，一键生成可复制报告 | `/adb`、`/adb report`、`/adb clear`、`/adb log 文字` | — |
 | `MyCNLocale` | 1.0.0 | 汉化框架总控：运行时翻译 UI 文本 | — | — |
 | `MyCNLocale_BuyEmAll` | 1.0.0 | 汉化「批量购买助手」窗口与二次确认弹窗 | — | MyCNLocale |

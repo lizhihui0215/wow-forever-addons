@@ -4,9 +4,15 @@ local events = CreateFrame("Frame")
 local rowButtons = {}
 local plateMarkers, visibleMarkers = {}, {}
 local tracker, trackerData, linePool
-local selectedQuestId, currentTarget, targetIndex
-local targets = {}
-local panel, targetButton, nextButton, mapButton, statusText
+local selectedQuestId, currentTarget
+local targets, targetButtons = {}, {}
+local panel, previousPage, nextPage, pageText, statusText
+local page = 1
+local ICON_SIZE, GAP, PADDING, TITLE_HEIGHT = 30, 5, 7, 23
+local COLUMNS, PAGE_SIZE = 6, 12
+local FALLBACK_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
+local RAID_MARK_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
+local MOB_MARKS = {8, 7, 6}
 local rowCount, refreshCount, refreshPeakMs = 0, 0, nil
 
 _G.QuestieMobFocusStatus = function()
@@ -88,13 +94,13 @@ local function UpdatePlateMarkers()
     end
 end
 
-local function SetWaypoint()
-    if InCombatLockdown() or not currentTarget then return end
+local function SetWaypoint(target)
+    if InCombatLockdown() or not target then return end
     if not (C_Map and C_Map.CanSetUserWaypointOnMap and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then
         Say("当前客户端无法设置地图导航点。")
         return
     end
-    local mapId, x, y = addon.FindSpawn(currentTarget.Spawns, loader:ImportModule("ZoneDB"),
+    local mapId, x, y = addon.FindSpawn(target.Spawns, loader:ImportModule("ZoneDB"),
         loader:ImportModule("HBD"), C_Map.CanSetUserWaypointOnMap)
     if not mapId then
         Say("这个目标暂无可导航的刷新点。")
@@ -104,103 +110,245 @@ local function SetWaypoint()
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
         C_SuperTrack.SetSuperTrackedUserWaypoint(true)
     end
-    Say(("%s · 已标记刷新点 %.1f, %.1f"):format(currentTarget.Name, x * 100, y * 100))
+    Say(("%s · 已标记刷新点 %.1f, %.1f"):format(target.Name, x * 100, y * 100))
 end
 
-local RenderTarget
-local function MakeCard()
+local function ApplyPosition()
+    local saved = _G.QuestieMobFocusDB
+    panel:ClearAllPoints()
+    if type(saved) == "table" and type(saved.x) == "number" and type(saved.y) == "number"
+        and saved.x >= 0 and saved.x <= 1 and saved.y >= 0 and saved.y <= 1 then
+        panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", saved.x * UIParent:GetWidth(), -saved.y * UIParent:GetHeight())
+    else
+        panel:SetPoint("CENTER", UIParent, "CENTER", -120, 145)
+    end
+end
+
+local function StopDrag()
+    if not panel or not panel.dragging or InCombatLockdown() then return end
+    panel.dragging = nil
+    panel:StopMovingOrSizing()
+    panel:SetUserPlaced(false)
+    local left, top = panel:GetLeft(), panel:GetTop()
+    local screenLeft, screenTop = UIParent:GetLeft(), UIParent:GetTop()
+    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    if not (left and top and screenLeft and screenTop and width > 0 and height > 0) then return end
+    _G.QuestieMobFocusDB = {
+        x = math.max(0, math.min(1, (left - screenLeft) / width)),
+        y = math.max(0, math.min(1, (screenTop - top) / height)),
+    }
+    ApplyPosition()
+end
+
+local function RefreshIcons()
+    local unitId = addon.GetCreatureId(UnitGUID("target"))
+    local raidMark = unitId and GetRaidTargetIndex and GetRaidTargetIndex("target")
+    if (issecretvalue and issecretvalue(raidMark)) or type(raidMark) ~= "number" then raidMark = nil end
+    for _, button in ipairs(targetButtons) do
+        local target = button.target
+        if target then
+            local selected = currentTarget ~= nil and target.Id == currentTarget.Id
+            if selected ~= button.selected then
+                button.selected = selected
+                if selected then button.rim:SetColorTexture(1, 0.72, 0.30)
+                else button.rim:SetColorTexture(0.30, 0.31, 0.37) end
+            end
+            local matchesUnit = unitId == target.Id
+            local portrait = matchesUnit and SetPortraitTexture ~= nil
+            if portrait then
+                SetPortraitTexture(button.icon, "target")
+                button.icon:SetTexCoord(0, 1, 0, 1)
+            elseif button.portrait ~= false then
+                button.icon:SetTexture(FALLBACK_ICON)
+                button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            end
+            button.portrait = portrait
+            local displayedMark = matchesUnit and raidMark or nil
+            if displayedMark ~= button.displayedMark then
+                button.displayedMark = displayedMark
+                if displayedMark then button.raidIcon:SetTexture(RAID_MARK_TEXTURE .. displayedMark) end
+                button.raidIcon:SetShown(displayedMark ~= nil)
+            end
+        end
+    end
+end
+
+local function SelectMonster(target)
+    local changed = (currentTarget and currentTarget.Id) ~= (target and target.Id)
+    currentTarget = target
+    if changed then UpdatePlateMarkers() end
+end
+
+local RenderToolbar
+local function MakePageButton(text, direction)
+    local button = CreateFrame("Button", nil, panel)
+    button:SetSize(18, 18)
+    local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("CENTER")
+    label:SetText(text)
+    button:SetHighlightTexture("Interface\\Buttons\\WHITE8x8", "ADD")
+    button:GetHighlightTexture():SetVertexColor(0.23, 0.18, 0.08, 0.45)
+    button:SetScript("OnClick", function()
+        if InCombatLockdown() then return end
+        page = math.max(1, math.min(math.ceil(#targets / PAGE_SIZE), page + direction))
+        RenderToolbar()
+    end)
+    return button
+end
+
+local function MakeToolbar()
     if panel then return end
     panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    panel:SetSize(206, 75)
-    panel:SetPoint("CENTER", UIParent, "CENTER", -120, 145)
-    panel:SetFrameStrata("DIALOG")
+    panel:SetSize(104, 65)
+    panel:SetFrameStrata("HIGH")
     panel:SetClampedToScreen(true)
     panel:SetMovable(true)
     panel:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8",
         edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 },
     })
-    panel:SetBackdropColor(0.06, 0.09, 0.12, 0.96)
-    panel:SetBackdropBorderColor(0.32, 0.50, 0.53, 1)
-    local titleBar = CreateFrame("Frame", nil, panel)
-    titleBar:SetPoint("TOPLEFT", 8, -5)
-    titleBar:SetPoint("TOPRIGHT", -8, -5)
-    titleBar:SetHeight(19)
-    titleBar:EnableMouse(true)
-    titleBar:RegisterForDrag("LeftButton")
-    titleBar:SetScript("OnDragStart", function()
-        if not InCombatLockdown() then panel:StartMoving() end
-    end)
-    titleBar:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)
-    local title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("LEFT", 1, 0)
-    title:SetTextColor(0.46, 0.91, 0.82)
+    panel:SetBackdropColor(0.07, 0.07, 0.095, 0.95)
+    panel:SetBackdropBorderColor(0.39, 0.34, 0.23, 1)
+    ApplyPosition()
+
+    local handle = CreateFrame("Frame", nil, panel)
+    handle:SetPoint("TOPLEFT", 1, -1)
+    handle:SetPoint("TOPRIGHT", -1, -1)
+    handle:SetHeight(TITLE_HEIGHT - 2)
+    local band = Paint(handle, "BACKGROUND", 0.16, 0.135, 0.11, 0.95)
+    band:SetAllPoints()
+    local title = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    title:SetPoint("LEFT", PADDING, 0)
+    title:SetTextColor(0.98, 0.84, 0.61)
     title:SetText("找怪目标")
-
-    targetButton = CreateFrame("Button", nil, panel, "SecureActionButtonTemplate")
-    targetButton:SetPoint("TOPLEFT", 9, -27)
-    targetButton:SetSize(188, 22)
-    targetButton:SetHighlightTexture("Interface\\Buttons\\WHITE8x8", "ADD")
-    targetButton:GetHighlightTexture():SetVertexColor(0.11, 0.28, 0.27, 0.48)
-    targetButton:RegisterForClicks("AnyUp", "AnyDown")
-    targetButton:SetAttribute("type1", "macro")
-    local icon = Paint(targetButton, "ARTWORK", 0.35, 0.92, 0.80)
-    icon:SetSize(8, 8)
-    icon:SetPoint("LEFT", 5, 0)
-    icon:SetRotation(math.pi / 4)
-    local name = targetButton:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    name:SetPoint("LEFT", 21, 0)
-    name:SetPoint("RIGHT", -3, 0)
-    name:SetJustifyH("LEFT")
-    name:SetWordWrap(false)
-    targetButton.nameLabel = name
-    targetButton:SetScript("OnEnter", function(self)
-        if currentTarget then Tip(self, currentTarget.Name, "点击尝试选中附近的同名怪物。") end
+    handle:EnableMouse(true)
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart", function()
+        if InCombatLockdown() then
+            Say("脱战后可以拖动找怪面板。")
+            return
+        end
+        panel.dragging = true
+        panel:StartMoving()
     end)
-    targetButton:SetScript("OnLeave", HideTip)
+    handle:SetScript("OnDragStop", StopDrag)
+    handle:SetScript("OnEnter", function(self) Tip(self, "找怪目标", "左键拖动标题栏，自动保存位置。") end)
+    handle:SetScript("OnLeave", HideTip)
 
+    nextPage = MakePageButton(">", 1)
+    nextPage:SetFrameLevel(handle:GetFrameLevel() + 1)
+    nextPage:SetPoint("TOPRIGHT", -3, -2)
+    previousPage = MakePageButton("<", -1)
+    previousPage:SetFrameLevel(handle:GetFrameLevel() + 1)
+    previousPage:SetPoint("TOPRIGHT", -57, -2)
+    pageText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    pageText:SetPoint("RIGHT", nextPage, "LEFT")
+    pageText:SetPoint("LEFT", previousPage, "RIGHT")
     statusText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("TOPLEFT", 10, -33)
-    statusText:SetPoint("RIGHT", -10, 0)
+    statusText:SetPoint("TOPLEFT", PADDING, -TITLE_HEIGHT - 8)
+    statusText:SetPoint("RIGHT", -PADDING, 0)
     statusText:SetJustifyH("LEFT")
-
-    mapButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    mapButton:SetPoint("BOTTOMRIGHT", -8, 5)
-    mapButton:SetSize(52, 21)
-    mapButton:SetText("地图")
-    mapButton:SetScript("OnClick", SetWaypoint)
-    mapButton:SetScript("OnEnter", function(self)
-        Tip(self, "刷新点", "标记 Questie 记录的刷新点，可以通过游戏导航前往。")
-    end)
-    mapButton:SetScript("OnLeave", HideTip)
-
-    nextButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    nextButton:SetPoint("RIGHT", mapButton, "LEFT", -3, 0)
-    nextButton:SetSize(110, 21)
-    nextButton:SetScript("OnClick", function()
-        if InCombatLockdown() or #targets < 2 then return end
-        targetIndex = targetIndex % #targets + 1
-        RenderTarget(targets[targetIndex])
-    end)
     panel:Hide()
 end
 
-RenderTarget = function(target, message)
-    if target ~= currentTarget then
-        currentTarget = target
-        targetButton:SetAttribute("macrotext1", target and ("/targetexact " .. target.Name) or nil)
-        UpdatePlateMarkers()
+local function GetTargetButton(index)
+    local button = targetButtons[index]
+    if button then return button end
+
+    button = CreateFrame("Button", nil, panel, "SecureActionButtonTemplate")
+    button:SetSize(ICON_SIZE, ICON_SIZE)
+    local column, row = (index - 1) % COLUMNS, math.floor((index - 1) / COLUMNS)
+    button:SetPoint("TOPLEFT", PADDING + column * (ICON_SIZE + GAP), -TITLE_HEIGHT - row * (ICON_SIZE + GAP))
+    button:RegisterForClicks("AnyUp", "AnyDown")
+    button:SetAttribute("type1", "macro")
+    button.rim = Paint(button, "BACKGROUND", 0.30, 0.31, 0.37)
+    button.rim:SetAllPoints()
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetPoint("TOPLEFT", 2, -2)
+    button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    button.raidIcon = button:CreateTexture(nil, "OVERLAY")
+    button.raidIcon:SetSize(15, 15)
+    button.raidIcon:SetPoint("BOTTOMRIGHT", -1, 1)
+    button.raidIcon:Hide()
+    button:SetHighlightTexture("Interface\\Buttons\\WHITE8x8", "ADD")
+    button:GetHighlightTexture():SetVertexColor(0.23, 0.19, 0.09, 0.55)
+    button:SetScript("OnEnter", function(self)
+        if self.target then
+            local help = "左键选中附近同名怪物，并尝试打上团队标记。"
+            if type(self.target.Spawns) == "table" and next(self.target.Spawns) then
+                help = help .. "\n右键导航到已知刷新点（脱战）。"
+            end
+            Tip(self, self.target.Name, help)
+        end
+    end)
+    button:SetScript("OnLeave", HideTip)
+    button:SetScript("PostClick", function(self, mouseButton, down)
+        if not self.target or down then return end
+        if mouseButton == "LeftButton" then
+            SelectMonster(self.target)
+            RefreshIcons()
+        elseif mouseButton == "RightButton" and not InCombatLockdown() then
+            SelectMonster(self.target)
+            RefreshIcons()
+            SetWaypoint(self.target)
+        end
+    end)
+    targetButtons[index] = button
+    return button
+end
+
+local function HideTargetButtons(first)
+    for i = first, #targetButtons do
+        local button = targetButtons[i]
+        if button.target then
+            button.target = nil
+            button.targetName, button.marker = nil, nil
+            button:SetAttribute("macrotext1", nil)
+            button:Hide()
+        end
     end
-    if target then
-        targetButton.nameLabel:SetText(target.Name)
-        nextButton:SetText(("切换目标 %d/%d"):format(targetIndex, #targets))
-    else
+end
+
+RenderToolbar = function(message)
+    local numPages = math.max(1, math.ceil(#targets / PAGE_SIZE))
+    page = math.min(page, numPages)
+    local first = (page - 1) * PAGE_SIZE
+    local count = math.min(PAGE_SIZE, #targets - first)
+    for i = 1, count do
+        local target = targets[first + i]
+        local button = GetTargetButton(i)
+        local marker = MOB_MARKS[(first + i - 1) % #MOB_MARKS + 1]
+        button.target = target
+        if button.targetName ~= target.Name or button.marker ~= marker then
+            -- Forever requires a secure click to mark. Restore the previous target only after the marking step.
+            local macro = ("/cleartarget\n/targetexact %s\n/tm [exists,harm,nodead] !%d\n/targetlasttarget [noexists]"):format(target.Name, marker)
+            button:SetAttribute("macrotext1", macro)
+            button.targetName, button.marker = target.Name, marker
+        end
+        button:Show()
+    end
+    HideTargetButtons(count + 1)
+
+    previousPage:SetShown(numPages > 1)
+    nextPage:SetShown(numPages > 1)
+    pageText:SetShown(numPages > 1)
+    pageText:SetText(("%d/%d"):format(page, numPages))
+    previousPage:SetEnabled(page > 1)
+    nextPage:SetEnabled(page < numPages)
+    statusText:SetShown(count == 0)
+    local width, height
+    if count == 0 then
         statusText:SetText(message or "这个任务暂无可定位的怪物。")
+        width, height = 208, 50
+    else
+        local columns = math.min(count, COLUMNS)
+        local gridWidth = PADDING * 2 + columns * ICON_SIZE + (columns - 1) * GAP
+        local rows = math.ceil(count / COLUMNS)
+        width = math.max(numPages > 1 and 128 or 88, gridWidth)
+        height = TITLE_HEIGHT + rows * ICON_SIZE + (rows - 1) * GAP + PADDING
     end
-    targetButton:SetShown(target ~= nil)
-    statusText:SetShown(target == nil)
-    mapButton:SetShown(target ~= nil and type(target.Spawns) == "table" and next(target.Spawns) ~= nil)
-    nextButton:SetShown(target ~= nil and #targets > 1)
+    if panel:GetWidth() ~= width or panel:GetHeight() ~= height then panel:SetSize(width, height) end
+    RefreshIcons()
 end
 
 local function UpdateChecks()
@@ -226,22 +374,39 @@ local function RefreshSelected()
         UpdateChecks()
     end
     if not selectedQuestId then
+        targets = {}
         if panel then
-            RenderTarget(nil)
+            SelectMonster(nil)
+            StopDrag()
+            HideTargetButtons(1)
             panel:Hide()
         end
+        events:UnregisterEvent("PLAYER_TARGET_CHANGED")
+        events:UnregisterEvent("RAID_TARGET_UPDATE")
         return
     end
 
-    MakeCard()
+    MakeToolbar()
     targets = quest and addon.GetTargets(quest) or {}
-    targetIndex = 1
+    local keep
     if currentTarget then
-        for i, target in ipairs(targets) do
-            if target.Id == currentTarget.Id then targetIndex = i; break end
+        for _, target in ipairs(targets) do
+            if target.Id == currentTarget.Id then
+                keep = target
+                break
+            end
         end
+        if not keep then page = 1 end
     end
-    RenderTarget(targets[targetIndex], (not quest or quest.objectivesLoaded == false) and "正在等待读取任务目标…" or nil)
+    SelectMonster(keep or targets[1])
+    RenderToolbar((not quest or quest.objectivesLoaded == false) and "正在等待读取任务目标…" or nil)
+    if #targets > 0 then
+        events:RegisterEvent("PLAYER_TARGET_CHANGED")
+        events:RegisterEvent("RAID_TARGET_UPDATE")
+    else
+        events:UnregisterEvent("PLAYER_TARGET_CHANGED")
+        events:UnregisterEvent("RAID_TARGET_UPDATE")
+    end
     panel:Show()
 end
 
@@ -252,7 +417,8 @@ local function ChangeSelection(questId)
     end
     if selectedQuestId == questId then questId = nil end
     selectedQuestId = questId
-    if currentTarget then RenderTarget(nil) end
+    page = 1
+    if currentTarget then SelectMonster(nil) end
     UpdateChecks()
     RefreshSelected()
 end
@@ -348,6 +514,7 @@ local function Setup()
         if questId == selectedQuestId then Schedule() end
     end)
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("QUEST_REMOVED")
     Schedule()
 end
@@ -356,19 +523,31 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_LOGIN" then
         Setup()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        StopDrag()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        StopDrag()
+        Schedule()
+    elseif event == "PLAYER_TARGET_CHANGED" or event == "RAID_TARGET_UPDATE" then
+        RefreshIcons()
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         ShowPlateMarker(unit)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         local marker = visibleMarkers[unit]
         if marker then marker:Hide(); visibleMarkers[unit] = nil end
-    elseif event == "PLAYER_REGEN_ENABLED" or unit == selectedQuestId then
+    elseif unit == selectedQuestId then
         Schedule()
     end
 end)
 
 SLASH_QUESTIEMOBFOCUS1 = "/qmf"
-SlashCmdList.QUESTIEMOBFOCUS = function()
-    if not linePool then
+SlashCmdList.QUESTIEMOBFOCUS = function(msg)
+    if (msg or ""):match("^%s*reset%s*$") then
+        if InCombatLockdown() then Say("脱战后可以重置面板位置。"); return end
+        _G.QuestieMobFocusDB = nil
+        if panel then ApplyPosition() end
+        Say("找怪面板位置已重置。")
+    elseif not linePool then
         Say("当前 Questie 版本的追踪器接口不可用。")
     elseif selectedQuestId then
         ChangeSelection(nil)
