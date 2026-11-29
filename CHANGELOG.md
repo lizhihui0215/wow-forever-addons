@@ -22,7 +22,8 @@
   - 为日志文本框补充 `UIPanelScrollFrameTemplate` 滚动条；修复 `SyncBugGrabber` 前向声明缺失导致 `Refresh()` 内同步未执行的缺陷。
   - 修复 `SetupLDBIcon()` 误判 `type(LibStub) ~= "function"`（`LibStub` 实为带 `__call` 元表的 `table`）导致 `LibDBIcon-1.0` 按钮始终跳过注册、MBB 无法收录的缺陷，同时修复 `ADDON_LOADED` 后未重绑定 `DB = AddonDebugBoardDB` 导致配置未落盘的问题。
   - 修复 `ev:RegisterEvent("ADDON_LOAD_FAILED")` 在本服 1.60.1 客户端因未知事件直接抛错中断脚本、导致事件监听、小地图图标与 `AddonDebugBoardLog` 均未执行的致命问题；所有事件注册改为 `pcall` 保护。
-- **MyCNLocale** —— 在 `TranslateText` 中增加 `issecretvalue` 防护修复 1.60.1 `secret string` 报错；并大幅优化 `TranslateFrame` 性能：增加 `lastSeen` O(1) 未变更跳过缓存、消除每帧临时表与 `pcall` 闭包分配，并将同帧 `SetText` 钩子改为按需开启（仅用于小型高频弹窗如 LFG 引导气泡，避免给大型滚动列表挂数百个钩子导致卡顿）。
+- **MyCNLocale** —— 在 `TranslateText` 中增加 `issecretvalue` 防护修复 1.60.1 `secret string` 报错；并深度优化 `TranslateFrame` 性能：增加 `lastSeen` O(1) 未变更跳过缓存、纯中文/无字母文本早退、将 `GetRegions`/`GetChildren` 从 `O(N²)` 改为零分配 `O(N)` 变参遍历，并将同帧 `SetText` 钩子改为按需开启。
+- **GI_BaganatorCompat** —— 消除每 3 秒全量扫描 `_G`（4 万+全局键逐表 `pcall(GetName)`）的隐蔽卡顿源：改为先按变量名前缀过滤，且成功挂载背包帧后自动关闭 `OnUpdate` 轮询（后续由开包事件按需触发）。
 - **MyCNLocale_ItemRack** —— 补齐导出框标题并增加 `issecretvalue` 防护。
 - **MyCNLocale_SilverDragon** —— 修复重新注册 `AceConfigRegistry` 选项表时透传第 3 个字符串参数 `appName` 被当作数字 `errlvl` 参与运算导致打开 SilverDragon 设置面板抛错的问题。
 - **MyCNLocale_LFG** —— 覆盖 `InvitePopup` 组队邀请弹窗（挂在 `StaticPopup1..4` 的 `PARTY_INVITE` 与 `LFGInvitePopup`）以及教程气泡 `LFGHowItShouldBeTutorialBubble`：补全邀请弹窗、设置页说明、手柄设置、列表悬停提示与全部新手引导文案及按钮（`Tutorial — some actions disabled`、`Back`/`Next`/`Finish`）；并通过 `hooksecurefunc(LFGEnhanced.Tutorial, "NotifyUIChanged", ...)` 同帧翻译彻底消除「选择你的职责」中英文交替闪烁问题。

@@ -4,6 +4,8 @@ local Hub = {}
 _G.MyCNLocale = Hub
 
 local issecret = _G.issecretvalue
+local select = select
+local type = type
 local hookedObjects = setmetatable({}, { __mode = "k" })
 local inSetText = setmetatable({}, { __mode = "k" })
 local lastSeen = setmetatable({}, { __mode = "k" })
@@ -12,6 +14,8 @@ local lastSeen = setmetatable({}, { __mode = "k" })
 function Hub.TranslateText(text, exactMap, prefixMap)
     if issecret and issecret(text) then return nil end
     if type(text) ~= "string" or text == "" then return nil end
+    -- Fast skip: pure Chinese / numbers / punctuation with zero ASCII letters cannot match English keys
+    if not text:find("%a") then return nil end
     if exactMap then
         local hit = exactMap[text]
         if hit then return hit end
@@ -78,6 +82,26 @@ local function EnsureSetTextHook(obj, exactMap, prefixMap)
     end
 end
 
+-- O(N) zero-table vararg walkers (calls GetRegions/GetChildren once per frame instead of N+1 times)
+local function WalkRegions(exactMap, prefixMap, hookSetText, ...)
+    for i = 1, select("#", ...) do
+        local r = select(i, ...)
+        if r and r.GetObjectType and r:GetObjectType() == "FontString" then
+            ApplyOnce(r, exactMap, prefixMap)
+            if hookSetText then EnsureSetTextHook(r, exactMap, prefixMap) end
+        end
+    end
+end
+
+local function WalkChildren(exactMap, prefixMap, nextDepth, hookSetText, ...)
+    for i = 1, select("#", ...) do
+        local c = select(i, ...)
+        if c then
+            Hub.TranslateFrame(c, exactMap, prefixMap, nextDepth, hookSetText)
+        end
+    end
+end
+
 -- Recursively walk a frame's regions and child frames to translate visible UI text
 -- Pass hookSetText=true ONLY for small, frequently-refreshed popups (not large scroll lists)
 function Hub.TranslateFrame(frame, exactMap, prefixMap, depth, hookSetText)
@@ -90,23 +114,10 @@ function Hub.TranslateFrame(frame, exactMap, prefixMap, depth, hookSetText)
     end
 
     if frame.GetRegions then
-        local n = select("#", frame:GetRegions())
-        for i = 1, n do
-            local r = select(i, frame:GetRegions())
-            if r and r.GetObjectType and r:GetObjectType() == "FontString" then
-                ApplyOnce(r, exactMap, prefixMap)
-                if hookSetText then EnsureSetTextHook(r, exactMap, prefixMap) end
-            end
-        end
+        WalkRegions(exactMap, prefixMap, hookSetText, frame:GetRegions())
     end
 
     if frame.GetChildren then
-        local n = select("#", frame:GetChildren())
-        for i = 1, n do
-            local c = select(i, frame:GetChildren())
-            if c then
-                Hub.TranslateFrame(c, exactMap, prefixMap, (depth or 0) + 1, hookSetText)
-            end
-        end
+        WalkChildren(exactMap, prefixMap, (depth or 0) + 1, hookSetText, frame:GetChildren())
     end
 end

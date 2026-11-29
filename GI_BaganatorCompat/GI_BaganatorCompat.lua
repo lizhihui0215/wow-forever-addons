@@ -118,13 +118,16 @@ local function ScanWild()
     if not BB then return end
     EnsureLOD(g, BB)
     local def = BaganatorDef(BB)
-    for _, f in pairs(_G) do
-        if IsBackpackFrame(f) and not BB.byHost[f] then
-            local ok, err = pcall(BB.Attach, f, def)
-            if ok then
-                attached = attached + 1
-            else
-                errors[#errors + 1] = nameOf(f) .. ": " .. s(err)
+    -- 先按全局变量名 k 过滤前缀，彻底避免对 _G 里数万张表逐个 pcall(GetName)
+    for k, f in pairs(_G) do
+        if type(k) == "string" and (k:sub(1, 37) == "Baganator_SingleViewBackpackViewFrame" or k:sub(1, 39) == "Baganator_CategoryViewBackpackViewFrame") then
+            if IsBackpackFrame(f) and not BB.byHost[f] then
+                local ok, err = pcall(BB.Attach, f, def)
+                if ok then
+                    attached = attached + 1
+                else
+                    errors[#errors + 1] = nameOf(f) .. ": " .. s(err)
+                end
             end
         end
     end
@@ -371,13 +374,16 @@ for _, e in ipairs({
 end
 frame:SetScript("OnEvent", function() Schedule() end)
 
--- 兜底周期补扫：切换皮肤 / 重生成帧后也能挂上（3 秒节流）。
+-- 仅在尚未挂载成功前以 3 秒节流补扫，挂上任意背包帧后立即停掉 OnUpdate（后续由开包事件驱动）
 local acc = 0
-frame:SetScript("OnUpdate", function(_, dt)
+frame:SetScript("OnUpdate", function(self, dt)
     acc = acc + (dt or 0)
     if acc < 3 then return end
     acc = 0
     pcall(ScanWild)
+    if attached > 0 then
+        self:SetScript("OnUpdate", nil)
+    end
 end)
 
 for _, fn in ipairs({
