@@ -247,6 +247,13 @@ local function SettingsSafe()
 end
 
 ------------------------------------------------------------
+local function TooltipItemLink(tooltip)
+    if type(tooltip.GetItem) ~= "function" then return nil end
+    local _, link = tooltip:GetItem()
+    if (issecretvalue and issecretvalue(link)) or type(link) ~= "string" or link == "" then return nil end
+    return link
+end
+
 -- 构建本次 tooltip 的价格上下文
 -- 返回 ctx 或 nil, reason
 --   ctx.count          背包数量
@@ -257,6 +264,12 @@ end
 --   ctx.key            行情键
 ------------------------------------------------------------
 local function BuildContext(tooltip)
+    local link = TooltipItemLink(tooltip)
+    if not link then
+        stats.skipNoLink = stats.skipNoLink + 1
+        return nil, "no-link"
+    end
+
     local api = _G.EasyAuctionAPI
     if not api then
         stats.skipNoAPI = stats.skipNoAPI + 1
@@ -273,11 +286,6 @@ local function BuildContext(tooltip)
         return nil, "not-ready"
     end
 
-    local _, link = tooltip:GetItem()
-    if (issecretvalue and issecretvalue(link)) or not link then
-        stats.skipNoLink = stats.skipNoLink + 1
-        return nil, "no-link"
-    end
     local itemID = ItemIDFromLink(link)
     if not itemID then
         stats.skipNoID = stats.skipNoID + 1
@@ -368,15 +376,14 @@ local SafeAnnotate
 local function AnnotateTooltip(tooltip, isRetry)
     if DB and DB.on == false then return end
     if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+    local name = tooltip.GetName and tooltip:GetName()
+    if not name or not tooltip.NumLines then return end
 
     local ctx, reason = BuildContext(tooltip)
     if not ctx then
         if WATCH then Note("跳过：%s", tostring(reason)) end
         return
     end
-
-    local name = tooltip.GetName and tooltip:GetName()
-    if not name then return end
 
     local n = tooltip:NumLines() or 0
     local hitVendor, hitAuction = false, false
@@ -385,7 +392,7 @@ local function AnnotateTooltip(tooltip, isRetry)
         local leftFs  = _G[name .. "TextLeft" .. i]
         local rightFs = _G[name .. "TextRight" .. i]
         if leftFs and leftFs.GetText then
-            local kind = MatchLabel(leftFs:GetText() or "")
+            local kind = MatchLabel(leftFs:GetText())
             if kind == "vendor" and not hitVendor then
                 AnnotateRight(rightFs, ctx.vendorTotal, false)
                 hitVendor = true
@@ -494,8 +501,8 @@ end
 -- Shift 按下 / 松开时重建可见 tooltip，让括号段随状态刷新
 local function RebuildVisible(tooltip)
     if not tooltip or not tooltip.IsShown or not tooltip:IsShown() then return end
-    local ok, link = pcall(function() return select(2, tooltip:GetItem()) end)
-    if not ok or not link then return end
+    local link = TooltipItemLink(tooltip)
+    if not link then return end
     if tooltip.RefreshDataNextUpdate then
         pcall(tooltip.RefreshDataNextUpdate, tooltip)
     elseif tooltip.SetHyperlink then

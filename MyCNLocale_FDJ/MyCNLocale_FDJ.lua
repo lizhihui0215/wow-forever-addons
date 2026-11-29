@@ -24,6 +24,7 @@ local function ApplyFDJLocale()
     content.slotParts = content.slotParts or {}
     content.bosses = content.bosses or {}
     content.places = content.places or {}
+    content.quests = content.quests or {}
 
     for dName, dInfo in pairs(DATA.dungeons or {}) do
         local cur = content.dungeons[dName]
@@ -55,8 +56,27 @@ local function ApplyFDJLocale()
     for k, v in pairs(DATA.sourceTips or {}) do
         content.places[k] = v
     end
+    for id, fields in pairs(DATA.quests or {}) do
+        local quest = content.quests[id] or {}
+        content.quests[id] = quest
+        for field, translation in pairs(fields) do
+            if not quest[field] or quest[field] == "" then quest[field] = translation end
+        end
+    end
 
     FDJ.ContentLocales.zhCN = content
+
+    if type(FDJ.HomeLevelText) == "function" and not FDJ._MyCN_HomeLevelHooked then
+        FDJ._MyCN_HomeLevelHooked = true
+        local originalHomeLevelText = FDJ.HomeLevelText
+        FDJ.HomeLevelText = function(level)
+            local text = originalHomeLevelText(level)
+            if FDJ.GetLanguage() == "zhCN" then
+                return (text:gsub("^LV (%d[%d+%-–]*)$", "%1 级"))
+            end
+            return text
+        end
+    end
 
     -- 3. Override hardcoded English TBD banners in Core/Journal.lua
     if type(FDJ.ItemsTBDText) == "function" and not FDJ._MyCN_ItemsTBDHooked then

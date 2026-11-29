@@ -235,6 +235,15 @@ DATA.warnings = {
     ["Warning: if not completed before accepting Blackfathom Villainy, this quest becomes unavailable."] = "注意：若在接取“黑暗深渊中的恶魔”之前未完成此任务，将无法再接取。",
 }
 
+DATA.quests = {
+    [82062] = {
+        objective = "与沧桑的旅行者交谈。",
+        pickup = "沧桑的旅行者，黑石深渊熔岩上方的隐蔽岩台",
+        turnin = "沧桑的旅行者，黑石深渊",
+        note = "走秩序竞技场正东边那座向北横跨熔岩的桥，先清掉桥上的怪。到桥左侧的小火盆旁，从栏杆跳到贴着岩壁的平台上。沿平台走到拐角，让左肩贴着岩壁继续走，落到下方的岩台，沧桑的旅行者就在那里。岩台上的门通往伊森迪奥斯上方的平台，只能单向通行。此任务无法分享。",
+    },
+}
+
 DATA.details = {
     ["Dark Iron Map drops from Dark Iron Spies around Ironband's Compound"] = "黑铁地图由铁环营地周围的黑铁间谍掉落。",
     ["Dropped by Vicious, Primitive and Savage Owlbeasts in The Hinterlands"] = "由辛特兰的邪恶枭兽、原始枭兽和野蛮枭兽掉落。",
@@ -478,6 +487,8 @@ DATA.notes = {
 }
 
 DATA.places = {
+    ["Rugged Traveler"] = "沧桑的旅行者",
+    ["on a hidden ledge above the lava"] = "熔岩上方的隐蔽岩台",
     -- Core zones, cities, districts, subzones, landmarks & quest items
     ["Alliance"] = "联盟",
     ["Horde"] = "部落",
