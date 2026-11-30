@@ -20,9 +20,11 @@ function addon.CreateTargetDiamond(size)
     return marker
 end
 
+if not C_NamePlate or type(C_NamePlate.GetNamePlateForUnit) ~= "function" then return end
+
 local events = CreateFrame("Frame")
 local marker, currentPlate, plateUnit
-local inDungeon, queued, reportedAnchorError
+local queued, reportedAnchorError
 
 local function IsSecret(value)
     return issecretvalue and issecretvalue(value)
@@ -37,19 +39,16 @@ local function HideMarker()
 end
 
 local function UpdateMarker()
-    local attackable = UnitCanAttack("player", "target")
-    local dead = UnitIsDeadOrGhost("target")
-    if IsSecret(attackable) or not attackable or (not IsSecret(dead) and dead) then
-        HideMarker()
-        return
-    end
-
     local plate = C_NamePlate.GetNamePlateForUnit("target")
     if not plate or (plate.IsForbidden and plate:IsForbidden()) or not plate:IsShown() then
         HideMarker()
         return
     end
-    if plate == currentPlate then return end
+    local unit = plate.namePlateUnitToken
+    if plate == currentPlate then
+        plateUnit = not IsSecret(unit) and unit or nil
+        return
+    end
 
     HideMarker()
     marker = marker or addon.CreateTargetDiamond(16)
@@ -61,7 +60,6 @@ local function UpdateMarker()
         end
         return
     end
-    local unit = plate.namePlateUnitToken
     plateUnit = not IsSecret(unit) and unit or nil
     currentPlate = plate
     marker:Show()
@@ -72,39 +70,27 @@ local function QueueUpdate()
     queued = true
     C_Timer.After(0, function()
         queued = nil
-        if inDungeon then UpdateMarker() end
+        UpdateMarker()
     end)
 end
 
-local function UpdateInstance()
-    local _, instanceType = IsInInstance()
-    inDungeon = (instanceType == "party" or instanceType == "raid")
-        and C_NamePlate and type(C_NamePlate.GetNamePlateForUnit) == "function"
-    if inDungeon then
-        events:RegisterEvent("PLAYER_TARGET_CHANGED")
-        events:RegisterEvent("NAME_PLATE_UNIT_ADDED")
-        events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
-        events:RegisterUnitEvent("UNIT_FLAGS", "target")
-        UpdateMarker()
-    else
-        events:UnregisterEvent("PLAYER_TARGET_CHANGED")
-        events:UnregisterEvent("NAME_PLATE_UNIT_ADDED")
-        events:UnregisterEvent("NAME_PLATE_UNIT_REMOVED")
-        events:UnregisterEvent("UNIT_FLAGS")
-        HideMarker()
-    end
-end
-
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("PLAYER_TARGET_CHANGED")
+events:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 events:SetScript("OnEvent", function(_, event, unit)
-    if event == "PLAYER_ENTERING_WORLD" then
-        UpdateInstance()
-    elseif inDungeon then
-        if event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" then
-            if event == "NAME_PLATE_UNIT_REMOVED" and not IsSecret(unit) and unit == plateUnit then HideMarker() end
+    if event == "NAME_PLATE_UNIT_ADDED" then
+        local exists = UnitExists("target")
+        if not currentPlate and (IsSecret(exists) or exists) then QueueUpdate() end
+    elseif event == "NAME_PLATE_UNIT_REMOVED" then
+        if not currentPlate then return end
+        if not plateUnit or IsSecret(unit) then
             QueueUpdate()
-        else
-            UpdateMarker()
+        elseif unit == plateUnit then
+            HideMarker()
+            QueueUpdate()
         end
+    else
+        UpdateMarker()
     end
 end)

@@ -8,5 +8,5 @@
 
 Targets.lua
 Distances.lua
-InstanceTarget.lua
+CurrentTarget.lua
 QuestieMobFocus.lua
