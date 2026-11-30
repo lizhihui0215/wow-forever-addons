@@ -442,7 +442,22 @@ local function RemoveSelectedQuest(questId)
     end
 end
 
-local function RefreshSelected()
+local function SortQuestOrder(measureDistance)
+    local distances, previousOrder = {}, {}
+    for index, questId in ipairs(questOrder) do
+        local quest = selectedQuests[questId].quest
+        local measurement = quest and measureDistance(quest)
+        distances[questId] = measurement and measurement.yards or math.huge
+        previousOrder[questId] = index
+    end
+    table.sort(questOrder, function(a, b)
+        if distances[a] == distances[b] then return previousOrder[a] < previousOrder[b] end
+        return distances[a] < distances[b]
+    end)
+    page = 1
+end
+
+local function RefreshSelected(measureDistance)
     if InCombatLockdown() then return end
     for index = #questOrder, 1, -1 do
         local questId = questOrder[index]
@@ -466,6 +481,10 @@ local function RefreshSelected()
         end
     end
 
+    if measureDistance and #questOrder > 1 then
+        SortQuestOrder(measureDistance)
+        selectionChanged = true
+    end
     if not selectionChanged then return end
     selectionChanged = false
     UpdateChecks()
@@ -626,7 +645,7 @@ local function Setup()
         return
     end
     linePool = pool
-    ensureDistanceButton = addon.SetupDistanceRefresh(loader, tracker, pool)
+    ensureDistanceButton = addon.SetupDistanceRefresh(loader, tracker, pool, RefreshSelected)
     hooksecurefunc(pool, "HideUnusedLines", Schedule)
     hooksecurefunc(pool, "UpdateQuestLines", function(questId)
         if selectedQuests[questId] then Schedule() end
