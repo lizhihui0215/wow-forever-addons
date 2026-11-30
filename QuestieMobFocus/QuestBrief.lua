@@ -8,6 +8,33 @@ local function CleanText(text)
     if text ~= "" then return text end
 end
 
+local function LocalizedText(text)
+    text = CleanText(text)
+    if not text or not GetLocale or GetLocale() ~= "zhCN" then return text end
+    if text:find("[\229-\233][\128-\191][\128-\191]")
+        or text:find("\228[\184-\191][\128-\191]") then return text end
+end
+
+local function TargetName(target)
+    if target.Id and UnitGUID and UnitName and addon.GetCreatureId(UnitGUID("target")) == target.Id then
+        local name = LocalizedText(UnitName("target"))
+        if name then return name end
+    end
+    return LocalizedText(target.Name) or "该目标暂无简中名称"
+end
+
+-- Display-only notes from the localized quest log. Do not substitute these
+-- labels into the exact NPC targeting macro.
+local questRoutes = {
+    [95568] = {
+        location = "海加尔山东边的荒野",
+        object = "红色或黄色的小花",
+        action = "采集 10 颗未受污染的种子。",
+        finisher = "凯萨拉斯",
+        note = "采齐后交给凯萨拉斯。",
+    },
+}
+
 local function ShortText(text, limit)
     local count = 0
     -- Count UTF-8 leading bytes so Chinese characters aren't truncated mid-byte.
@@ -54,7 +81,7 @@ local function ObjectiveLines(quest, target)
     local matching, other, seen = {}, {}, {}
     for _, objective in ipairs(quest and quest.Objectives or {}) do
         if not objective.Completed then
-            local text = CleanText(objective.Description)
+            local text = LocalizedText(objective.Description)
             if text and not seen[text] then
                 seen[text] = true
                 local list = MatchObjective(objective, target, text) and matching or other
@@ -66,7 +93,7 @@ local function ObjectiveLines(quest, target)
 end
 
 local noteWords = {
-    "必须", "不要", "切勿", "只能", "方可", "才可以", "先使用", "出发前", "带上", "保持", "组队", "限时", "分钟内", "记得",
+    "不要", "切勿", "只能", "方可", "才可以", "先使用", "出发前", "带上", "组队", "限时", "分钟内", "记得",
 }
 
 local function FindNotice(text, actions)
@@ -95,13 +122,13 @@ local function TargetLocation(target, zones, hbd)
     local map, x, y, candidates = addon.FindSpawn(target.Spawns, zones, hbd, function() return true end, playerMap)
     if map then
         local info = C_Map.GetMapInfo(map)
-        local name = info and CleanText(info.name)
+        local name = info and LocalizedText(info.name)
         if name then return ("%s（约 %.0f, %.0f）"):format(name, x * 100, y * 100) end
     elseif candidates then
         local names = {}
         for index = 1, math.min(2, #candidates) do
             local info = C_Map.GetMapInfo(candidates[index])
-            local name = info and CleanText(info.name)
+            local name = info and LocalizedText(info.name)
             if name then names[#names + 1] = name end
         end
         if #names > 0 then return table.concat(names, " / ") .. (#candidates > 2 and " 等" or "") end
@@ -109,9 +136,16 @@ local function TargetLocation(target, zones, hbd)
 end
 
 function addon.BuildQuestBrief(target, quest, zones, hbd)
+    local route = GetLocale and GetLocale() == "zhCN" and quest and questRoutes[quest.Id]
+    if route and not target.TurnIn then
+        local objectives = ObjectiveLines(quest, target)
+        return {{"去哪", route.location}, {"找什么", route.object},
+            {"做什么", objectives[1] or route.action}, {"注意", route.note}}
+    end
+
     local lines = {}
     local location = TargetLocation(target, zones, hbd)
-    local area = not location and quest and not target.TurnIn and CleanText(quest.zoneName)
+    local area = not location and quest and not target.TurnIn and LocalizedText(quest.zoneName)
     if location then
         lines[#lines + 1] = {"去哪", location}
     elseif area then
@@ -119,7 +153,7 @@ function addon.BuildQuestBrief(target, quest, zones, hbd)
     else
         lines[#lines + 1] = {"去哪", "位置未收录"}
     end
-    lines[#lines + 1] = {"找谁", target.Name}
+    lines[#lines + 1] = {"找谁", (route and target.TurnIn and route.finisher) or TargetName(target)}
     if target.TurnIn then
         lines[#lines + 1] = {"做什么", "交付任务"}
         return lines
@@ -127,11 +161,10 @@ function addon.BuildQuestBrief(target, quest, zones, hbd)
 
     local actions = ObjectiveLines(quest, target)
     local description, objective = ReadQuestText(quest and quest.Id)
+    description, objective = LocalizedText(description), LocalizedText(objective)
     if #actions == 0 then
         if not objective and quest and quest.enrichment and type(quest.enrichment.Description) == "table" then
-            -- Some static data has an English fallback. Use it only when it contains Chinese.
-            local fallback = CleanText(quest.enrichment.Description[1])
-            if fallback and fallback:find("[\228-\233][\128-\191][\128-\191]") then objective = fallback end
+            objective = LocalizedText(quest.enrichment.Description[1])
         end
         local first = Sentences(objective)()
         if first then actions[1] = first end
