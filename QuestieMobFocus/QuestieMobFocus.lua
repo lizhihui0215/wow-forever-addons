@@ -266,16 +266,16 @@ local function GetTargetButton(index)
     button:SetHighlightTexture("Interface\\Buttons\\WHITE8x8", "ADD")
     button:GetHighlightTexture():SetVertexColor(0.23, 0.19, 0.09, 0.55)
     button:SetScript("OnEnter", function(self)
-        if self.target then
-            local help = "左键重新查找同名目标。未找到或只选到尸体时尝试恢复原目标。"
-            if teamMarkersEnabled then help = help .. "\n找到存活目标时尝试打上团队标记。" end
-            if type(self.target.Spawns) == "table" and next(self.target.Spawns) then
-                help = help .. "\n右键导航到已知位置（脱战）。"
-            end
-            if self.target.TurnIn then help = "交任务 NPC\n" .. help end
-            if self.questName then help = "任务：" .. self.questName .. "\n" .. help end
-            Tip(self, self.target.Name, help)
+        if not self.target then return end
+        local entry = selectedQuests[self.questId]
+        local lines = addon.BuildQuestBrief(self.target, entry and entry.quest,
+            loader:ImportModule("ZoneDB"), loader:ImportModule("HBD"))
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.questName or self.target.Name)
+        for _, line in ipairs(lines) do
+            GameTooltip:AddLine("|cffffd283" .. line[1] .. "|r  " .. line[2], 1, 1, 1, true)
         end
+        GameTooltip:Show()
     end)
     button:SetScript("OnLeave", HideTip)
     button:SetScript("PostClick", function(self, mouseButton, down)
