@@ -178,6 +178,16 @@ local function RefreshIcons()
     end
 end
 
+local iconRefreshQueued
+local function ScheduleIconRefresh()
+    if iconRefreshQueued then return end
+    iconRefreshQueued = true
+    C_Timer.After(0, function()
+        iconRefreshQueued = nil
+        RefreshIcons()
+    end)
+end
+
 local function SelectTarget(target, questId)
     local changed = (currentTarget and (currentTarget.Id or currentTarget.Name)) ~= (target and (target.Id or target.Name))
     currentTarget, currentQuestId = target, questId
@@ -272,7 +282,7 @@ local function GetTargetButton(index)
     button:GetHighlightTexture():SetVertexColor(0.23, 0.19, 0.09, 0.55)
     button:SetScript("OnEnter", function(self)
         if self.target then
-            local help = "左键选中附近的目标，并尝试打上团队标记。"
+            local help = "左键重新查找同名目标，并尝试为存活目标打上团队标记。未找到或只选到尸体时尝试恢复原目标。"
             if type(self.target.Spawns) == "table" and next(self.target.Spawns) then
                 help = help .. "\n右键导航到已知位置（脱战）。"
             end
@@ -286,10 +296,10 @@ local function GetTargetButton(index)
         if not self.target or down then return end
         if mouseButton == "LeftButton" then
             SelectTarget(self.target, self.questId)
-            RefreshIcons()
+            ScheduleIconRefresh()
         elseif mouseButton == "RightButton" and not InCombatLockdown() then
             SelectTarget(self.target, self.questId)
-            RefreshIcons()
+            ScheduleIconRefresh()
             SetWaypoint(self.target)
         end
     end)
@@ -332,7 +342,7 @@ local function RenderTarget(slot, target, questId, questName, index, x, y)
         -- The click-time reaction decides whether to use a monster or an NPC marker.
         local hostileMark = MOB_MARKS[index % #MOB_MARKS + 1]
         local npcMark = NPC_MARKS[index % #NPC_MARKS + 1]
-        local macro = ("/cleartarget\n/targetexact %s\n/tm [harm,nodead]!%d;[exists,nodead]!%d\n/targetlasttarget [noexists]"):format(target.Name, hostileMark, npcMark)
+        local macro = ("/cleartarget\n/targetexact %s\n/tm [harm,nodead]!%d;[exists,nodead]!%d\n/targetlasttarget [noexists][dead]"):format(target.Name, hostileMark, npcMark)
         button:SetAttribute("macrotext1", macro)
         button.targetName, button.marker = target.Name, index
     end
@@ -666,7 +676,7 @@ events:SetScript("OnEvent", function(_, event, unit)
         StopDrag()
         Schedule()
     elseif event == "PLAYER_TARGET_CHANGED" or event == "RAID_TARGET_UPDATE" then
-        RefreshIcons()
+        ScheduleIconRefresh()
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         ShowPlateMarker(unit)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
