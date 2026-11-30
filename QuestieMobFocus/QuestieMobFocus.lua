@@ -6,7 +6,7 @@ local tracker, trackerData, linePool, questieDB, blockedSpawns
 local ensureDistanceButton
 local selectedQuests, questOrder = {}, {}
 local selectionChanged, currentTarget, currentQuestId
-local targetButtons, groupLabels, pages = {}, {}, {}
+local targetButtons, groupRows, pages = {}, {}, {}
 local panel, mover, toolbarTitle, previousPage, nextPage, pageText
 local page, targetCount = 1, 0
 local teamMarkersEnabled = true
@@ -307,15 +307,18 @@ local function HideTargetButtons(first)
     end
 end
 
-local function GetGroupLabel(index)
-    if not groupLabels[index] then
-        local label = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        label:SetWidth(PANEL_WIDTH - PADDING * 2)
-        label:SetJustifyH("LEFT")
-        label:SetWordWrap(false)
-        groupLabels[index] = label
-    end
-    return groupLabels[index]
+local function GetGroupRow(index)
+    local row = groupRows[index]
+    if row then return row end
+
+    local recruit = addon.CreateRecruitButton(panel, Settings, Say)
+    local label = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetWidth(PANEL_WIDTH - PADDING * 2 - recruit:GetWidth() - GAP)
+    label:SetJustifyH("LEFT")
+    label:SetWordWrap(false)
+    row = {label = label, recruit = recruit}
+    groupRows[index] = row
+    return row
 end
 
 local function RenderTarget(slot, target, questId, questName, x, y)
@@ -360,7 +363,12 @@ RenderToolbar = function()
             heading = heading .. ((not quest or quest.objectivesLoaded == false) and " · 读取中" or " · 暂无目标")
         end
 
-        local label = GetGroupLabel(groupIndex)
+        local row = GetGroupRow(groupIndex)
+        local label, recruit = row.label, row.recruit
+        recruit:ClearAllPoints()
+        recruit:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PADDING, -y)
+        recruit.questId, recruit.questName = group.questId, questName
+        recruit:Show()
         label:ClearAllPoints()
         label:SetPoint("TOPLEFT", panel, "TOPLEFT", PADDING, -y)
         label:SetText(heading)
@@ -376,7 +384,12 @@ RenderToolbar = function()
         y = y + math.ceil(group.count / COLUMNS) * (ICON_SIZE + GAP) + GAP
     end
     HideTargetButtons(slot + 1)
-    for index = #groups + 1, #groupLabels do groupLabels[index]:Hide() end
+    for index = #groups + 1, #groupRows do
+        local row = groupRows[index]
+        row.label:Hide()
+        row.recruit:Hide()
+        row.recruit.questId, row.recruit.questName = nil, nil
+    end
 
     toolbarTitle:SetText(("任务目标 (%d)"):format(#questOrder))
     previousPage:SetShown(#pages > 1)
