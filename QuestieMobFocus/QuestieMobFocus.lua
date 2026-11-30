@@ -5,9 +5,10 @@ local rowButtons = {}
 local plateMarkers, visibleMarkers = {}, {}
 local tracker, trackerData, linePool, questieDB, blockedSpawns
 local ensureDistanceButton
-local selectedQuestId, currentTarget
-local targets, targetButtons = {}, {}
-local panel, previousPage, nextPage, pageText, statusText
+local selectedQuests, questOrder = {}, {}
+local selectionChanged, currentTarget
+local targets, targetButtons, targetSources = {}, {}, {}
+local panel, toolbarTitle, previousPage, nextPage, pageText, statusText
 local page = 1
 local ICON_SIZE, GAP, PADDING, TITLE_HEIGHT = 30, 5, 7, 23
 local COLUMNS, PAGE_SIZE = 6, 12
@@ -20,8 +21,8 @@ local rowCount, refreshCount, refreshPeakMs = 0, 0, nil
 
 _G.QuestieMobFocusStatus = function()
     if not linePool then return "追踪器接口未就绪" end
-    return ("任务行 %d · 已选任务 %s · 可定位目标 %d · 刷新 %d 次%s"):format(
-        rowCount, tostring(selectedQuestId or "无"), selectedQuestId and #targets or 0, refreshCount,
+    return ("任务行 %d · 已勾选任务 %d · 可定位目标 %d · 刷新 %d 次%s"):format(
+        rowCount, #questOrder, #targets, refreshCount,
         refreshPeakMs and (" · 单次刷新峰值 %.3f ms"):format(refreshPeakMs) or "")
 end
 
@@ -228,10 +229,9 @@ local function MakeToolbar()
     handle:SetHeight(TITLE_HEIGHT - 2)
     local band = Paint(handle, "BACKGROUND", 0.16, 0.135, 0.11, 0.95)
     band:SetAllPoints()
-    local title = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("LEFT", PADDING, 0)
-    title:SetTextColor(0.98, 0.84, 0.61)
-    title:SetText("任务目标")
+    toolbarTitle = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    toolbarTitle:SetPoint("LEFT", PADDING, 0)
+    toolbarTitle:SetTextColor(0.98, 0.84, 0.61)
     handle:EnableMouse(true)
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnDragStart", function()
@@ -290,6 +290,8 @@ local function GetTargetButton(index)
                 help = help .. "\n右键导航到已知位置（脱战）。"
             end
             if self.target.TurnIn then help = "交任务 NPC\n" .. help end
+            local sources = targetSources[self.target.Id or self.target.Name]
+            if sources then help = "任务：" .. table.concat(sources, "、") .. "\n" .. help end
             Tip(self, self.target.Name, help)
         end
     end)
@@ -343,6 +345,7 @@ RenderToolbar = function(message)
     end
     HideTargetButtons(count + 1)
 
+    toolbarTitle:SetText(("任务目标 (%d)"):format(#questOrder))
     previousPage:SetShown(numPages > 1)
     nextPage:SetShown(numPages > 1)
     pageText:SetShown(numPages > 1)
@@ -358,7 +361,7 @@ RenderToolbar = function(message)
         local columns = math.min(count, COLUMNS)
         local gridWidth = PADDING * 2 + columns * ICON_SIZE + (columns - 1) * GAP
         local rows = math.ceil(count / COLUMNS)
-        width = math.max(numPages > 1 and 128 or 88, gridWidth)
+        width = math.max(numPages > 1 and 152 or 108, gridWidth)
         height = TITLE_HEIGHT + rows * ICON_SIZE + (rows - 1) * GAP + PADDING
     end
     if panel:GetWidth() ~= width or panel:GetHeight() ~= height then panel:SetSize(width, height) end
@@ -367,7 +370,7 @@ end
 
 local function UpdateChecks()
     for _, button in pairs(rowButtons) do
-        button.check:SetShown(button.questId ~= nil and button.questId == selectedQuestId)
+        button.check:SetShown(button.questId ~= nil and selectedQuests[button.questId] ~= nil)
     end
 end
 
@@ -384,20 +387,53 @@ local function CanSelectQuest(quest, state)
     return finishers and next(finishers) ~= nil and type(questieDB) == "table" and type(questieDB.GetNPC) == "function"
 end
 
+local function RemoveSelection(index)
+    selectedQuests[questOrder[index]] = nil
+    table.remove(questOrder, index)
+    selectionChanged = true
+end
+
+local function RemoveSelectedQuest(questId)
+    for index, id in ipairs(questOrder) do
+        if id == questId then
+            RemoveSelection(index)
+            return
+        end
+    end
+end
+
 local function RefreshSelected()
     if InCombatLockdown() then return end
-    local quest = selectedQuestId and trackerData.GetQuest(selectedQuestId)
-    local state = quest and QuestState(quest)
-    if selectedQuestId and (
-        (type(trackerData.ContainsQuest) == "function" and not trackerData.ContainsQuest(selectedQuestId))
-        or (type(tracker.IsTrackedByQuestie) == "function" and not tracker.IsTrackedByQuestie(selectedQuestId))
-        or (quest and not CanSelectQuest(quest, state))
-    ) then
-        selectedQuestId = nil
-        UpdateChecks()
+    local loading
+    for index = #questOrder, 1, -1 do
+        local questId = questOrder[index]
+        local quest = trackerData.GetQuest(questId)
+        local state = quest and QuestState(quest)
+        if (not quest and type(trackerData.ContainsQuest) == "function" and not trackerData.ContainsQuest(questId))
+            or (type(tracker.IsTrackedByQuestie) == "function" and not tracker.IsTrackedByQuestie(questId))
+            or (quest and not CanSelectQuest(quest, state)) then
+            RemoveSelection(index)
+        else
+            local entry = selectedQuests[questId]
+            local signature = quest and (quest.layoutSignature or quest.Objectives)
+            local enrichment = quest and quest.enrichment
+            loading = loading or not quest or quest.objectivesLoaded == false
+            if not entry.targets or entry.quest ~= quest or entry.state ~= state
+                or entry.signature ~= signature or entry.enrichment ~= enrichment then
+                entry.quest, entry.state, entry.signature, entry.enrichment = quest, state, signature, enrichment
+                entry.targets = quest and addon.GetTargets(quest, questieDB, _G.Questie and _G.Questie.ICON_TYPE_TALK,
+                    blockedSpawns, state == 1) or {}
+                selectionChanged = true
+            end
+        end
     end
-    if not selectedQuestId then
-        targets = {}
+
+    if not selectionChanged then return end
+    selectionChanged = false
+    UpdateChecks()
+    wipe(targets)
+    wipe(targetSources)
+    if #questOrder == 0 then
         if panel then
             SelectTarget(nil)
             StopDrag()
@@ -406,23 +442,34 @@ local function RefreshSelected()
         end
         events:UnregisterEvent("PLAYER_TARGET_CHANGED")
         events:UnregisterEvent("RAID_TARGET_UPDATE")
+        page = 1
         return
     end
 
-    MakeToolbar()
-    targets = quest and addon.GetTargets(quest, questieDB, _G.Questie and _G.Questie.ICON_TYPE_TALK, blockedSpawns, state == 1) or {}
-    local keep
-    if currentTarget then
-        for _, target in ipairs(targets) do
-            if (target.Id or target.Name) == (currentTarget.Id or currentTarget.Name) then
-                keep = target
-                break
+    local targetIndexes = {}
+    for _, questId in ipairs(questOrder) do
+        local entry = selectedQuests[questId]
+        local questName = entry.quest and entry.quest.name or tostring(questId)
+        for _, target in ipairs(entry.targets) do
+            local key = target.Id or target.Name
+            local index = targetIndexes[key]
+            if not index then
+                index = #targets + 1
+                targetIndexes[key] = index
+                targets[index] = target
+                targetSources[key] = {}
+            elseif not next(targets[index].Spawns or {}) and next(target.Spawns or {}) then
+                targets[index] = target
             end
+            local sources = targetSources[key]
+            sources[#sources + 1] = questName
         end
-        if not keep then page = 1 end
     end
-    SelectTarget(keep or targets[1])
-    RenderToolbar((not quest or quest.objectivesLoaded == false) and "正在等待读取任务目标…" or nil)
+
+    MakeToolbar()
+    local activeIndex = currentTarget and targetIndexes[currentTarget.Id or currentTarget.Name]
+    SelectTarget(targets[activeIndex or 1])
+    RenderToolbar(loading and "正在等待读取任务目标…" or nil)
     if #targets > 0 then
         events:RegisterEvent("PLAYER_TARGET_CHANGED")
         events:RegisterEvent("RAID_TARGET_UPDATE")
@@ -433,16 +480,18 @@ local function RefreshSelected()
     panel:Show()
 end
 
-local function ChangeSelection(questId)
+local function ToggleSelection(questId)
     if InCombatLockdown() then
-        Say("脱离战斗后可以切换任务目标。")
+        Say("脱离战斗后可以勾选或取消任务目标。")
         return
     end
-    if selectedQuestId == questId then questId = nil end
-    selectedQuestId = questId
-    page = 1
-    if currentTarget then SelectTarget(nil) end
-    UpdateChecks()
+    if selectedQuests[questId] then
+        RemoveSelectedQuest(questId)
+    else
+        selectedQuests[questId] = {}
+        questOrder[#questOrder + 1] = questId
+        selectionChanged = true
+    end
     RefreshSelected()
 end
 
@@ -460,19 +509,21 @@ local function GetRowButton(line)
     local fill = Paint(button, "BORDER", 0.08, 0.15, 0.18)
     fill:SetPoint("TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    button.check = Paint(button, "ARTWORK", 0.38, 0.95, 0.78)
-    button.check:SetPoint("TOPLEFT", 2, -2)
-    button.check:SetPoint("BOTTOMRIGHT", -2, 2)
+    button.check = button:CreateTexture(nil, "ARTWORK")
+    button.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    button.check:SetSize(13, 13)
+    button.check:SetPoint("CENTER")
+    button.check:SetVertexColor(0.38, 0.95, 0.78)
     button:SetHighlightTexture("Interface\\Buttons\\WHITE8x8", "ADD")
     button:GetHighlightTexture():SetVertexColor(0.16, 0.25, 0.24, 0.5)
     button:SetScript("OnEnter", function(self)
-        Tip(self, "任务目标", self.questId == selectedQuestId and "再点一次取消定位。"
-            or "点选这条任务，同时只追踪一条。")
+        Tip(self, "任务目标", selectedQuests[self.questId] and "取消勾选这条任务。"
+            or "勾选这条任务。可以同时勾选多条。")
     end)
     button:SetScript("OnLeave", HideTip)
     button:SetScript("OnClick", function(self)
         if self.questId and line.mode == "quest" and line.Quest and self.questId == line.Quest.Id then
-            ChangeSelection(self.questId)
+            ToggleSelection(self.questId)
         end
     end)
     rowButtons[line] = button
@@ -503,7 +554,7 @@ local function SyncRows()
         end
     end)
     UpdateChecks()
-    if selectedQuestId then RefreshSelected() end
+    if #questOrder > 0 or selectionChanged then RefreshSelected() end
 end
 
 local scheduled
@@ -539,7 +590,7 @@ local function Setup()
     ensureDistanceButton = addon.SetupDistanceRefresh(loader, tracker, pool)
     hooksecurefunc(pool, "HideUnusedLines", Schedule)
     hooksecurefunc(pool, "UpdateQuestLines", function(questId)
-        if questId == selectedQuestId then Schedule() end
+        if selectedQuests[questId] then Schedule() end
     end)
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -563,7 +614,8 @@ events:SetScript("OnEvent", function(_, event, unit)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         local marker = visibleMarkers[unit]
         if marker then marker:Hide(); visibleMarkers[unit] = nil end
-    elseif unit == selectedQuestId then
+    elseif event == "QUEST_REMOVED" and selectedQuests[unit] then
+        RemoveSelectedQuest(unit)
         Schedule()
     end
 end)
@@ -577,8 +629,12 @@ SlashCmdList.QUESTIEMOBFOCUS = function(msg)
         Say("任务目标面板位置已重置。")
     elseif not linePool then
         Say("当前 Questie 版本的追踪器接口不可用。")
-    elseif selectedQuestId then
-        ChangeSelection(nil)
+    elseif #questOrder > 0 then
+        if InCombatLockdown() then Say("脱离战斗后可以清除勾选。"); return end
+        wipe(selectedQuests)
+        wipe(questOrder)
+        selectionChanged = true
+        RefreshSelected()
     else
         Say("点任务标题左侧的小方框定位目标。")
     end

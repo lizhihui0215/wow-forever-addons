@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Questie 任务目标
-## Notes: 在 Questie 追踪器上单选任务，定位怪物、对话和护送 NPC，以及交任务的 NPC。
+## Notes: 在 Questie 追踪器上勾选多个任务，定位怪物、对话和护送 NPC，以及交任务的 NPC。
 ## Category: 任务
-## Version: 1.3.0
+## Version: 1.4.0
 ## Dependencies: Questie
 ## SavedVariablesPerCharacter: QuestieMobFocusDB
 
