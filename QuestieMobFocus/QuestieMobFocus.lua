@@ -4,6 +4,7 @@ local events = CreateFrame("Frame")
 local rowButtons = {}
 local plateMarkers, visibleMarkers = {}, {}
 local tracker, trackerData, linePool, questieDB, blockedSpawns
+local ensureDistanceButton
 local selectedQuestId, currentTarget
 local targets, targetButtons = {}, {}
 local panel, previousPage, nextPage, pageText, statusText
@@ -479,6 +480,7 @@ local function GetRowButton(line)
 end
 
 local function SyncRows()
+    if ensureDistanceButton then ensureDistanceButton() end
     rowCount = 0
     for line, button in pairs(rowButtons) do
         if line.mode ~= "quest" or not line.Quest or not CanSelectQuest(line.Quest, QuestState(line.Quest)) or not line:IsShown() then
@@ -534,6 +536,7 @@ local function Setup()
         return
     end
     linePool = pool
+    ensureDistanceButton = addon.SetupDistanceRefresh(loader, tracker, pool)
     hooksecurefunc(pool, "HideUnusedLines", Schedule)
     hooksecurefunc(pool, "UpdateQuestLines", function(questId)
         if questId == selectedQuestId then Schedule() end
