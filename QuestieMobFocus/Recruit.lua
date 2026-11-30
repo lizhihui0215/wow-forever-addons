@@ -1,6 +1,7 @@
 local _, addon = ...
 
 local POPUP = "QUESTIE_MOB_FOCUS_RECRUIT_CHANNELS"
+local DEFAULT_CHANNELS = "1, 3, 5"
 
 local function ParseChannels(text)
     local channels, seen = {}, {}
@@ -18,7 +19,7 @@ end
 
 local function ChannelText(settings)
     local channels = settings().recruitChannels
-    return type(channels) == "string" and channels or ""
+    return type(channels) == "string" and channels or DEFAULT_CHANNELS
 end
 
 local function EditBox(dialog)
@@ -28,7 +29,7 @@ end
 local function OpenChannels(settings, say)
     if not StaticPopupDialogs[POPUP] then
         StaticPopupDialogs[POPUP] = {
-            text = "设置任务喊人频道\n填聊天频道编号，例如 1, 3, 5。留空可清除。",
+            text = "设置任务喊人频道\n默认 " .. DEFAULT_CHANNELS .. "。保存后按角色记住，留空可停用。",
             button1 = SAVE or "保存",
             button2 = CANCEL or "取消",
             hasEditBox = true,
@@ -52,8 +53,8 @@ local function OpenChannels(settings, say)
                     return
                 end
                 local value = table.concat(channels, ", ")
-                settings().recruitChannels = value ~= "" and value or nil
-                say(value ~= "" and ("已保存喊人频道 " .. value .. "。") or "已清除喊人频道。")
+                settings().recruitChannels = value
+                say(value ~= "" and ("已保存喊人频道 " .. value .. "。") or "已停用喊人频道。")
             end,
         }
     end
