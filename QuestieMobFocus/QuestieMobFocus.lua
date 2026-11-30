@@ -70,17 +70,8 @@ local function ShowPlateMarker(unit)
 
     local marker = plateMarkers[plate]
     if not marker then
-        marker = CreateFrame("Frame", nil, UIParent)
-        marker:SetFrameStrata("HIGH")
-        marker:SetSize(12, 12)
+        marker = addon.CreateTargetDiamond(12)
         marker:SetPoint("BOTTOM", plate, "TOP", 0, 4)
-        local rim = Paint(marker, "BACKGROUND", 0.07, 0.10, 0.13)
-        rim:SetAllPoints()
-        rim:SetRotation(math.pi / 4)
-        local fill = Paint(marker, "ARTWORK", 0.35, 0.92, 0.80)
-        fill:SetSize(8, 8)
-        fill:SetPoint("CENTER")
-        fill:SetRotation(math.pi / 4)
         plateMarkers[plate] = marker
     end
     visibleMarkers[unit] = marker
