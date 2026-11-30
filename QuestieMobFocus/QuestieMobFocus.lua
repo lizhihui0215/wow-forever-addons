@@ -368,6 +368,7 @@ RenderToolbar = function()
         recruit:ClearAllPoints()
         recruit:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PADDING, -y)
         recruit.questId, recruit.questName = group.questId, questName
+        recruit.questZone, recruit.questReady = quest and quest.zoneName, entry.state == 1
         recruit:Show()
         label:ClearAllPoints()
         label:SetPoint("TOPLEFT", panel, "TOPLEFT", PADDING, -y)
@@ -389,6 +390,7 @@ RenderToolbar = function()
         row.label:Hide()
         row.recruit:Hide()
         row.recruit.questId, row.recruit.questName = nil, nil
+        row.recruit.questZone, row.recruit.questReady = nil, nil
     end
 
     toolbarTitle:SetText(("任务目标 (%d)"):format(#questOrder))

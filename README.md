@@ -84,7 +84,7 @@ cd /Users/lizhihui/Workspace/WOW
 | `SharpieSpecArrows` | 1.0.0 | 给 Sharpie's Gear Judge 加三系提升箭头（惩戒绿 / 神圣蓝 / 防护橙），覆盖背包角标、roll 框、tooltip | `/sgjarrows` | SharpiesGearJudge |
 | `SharpieOffspecToast` | 1.0.0 | 拾取到对副天赋也是提升的装备时弹蓝框卡提示，只提示不装备；绿卡已弹时不重复 | `/sot`、`/sot on/off`、`/sot threshold 3`、`/sot test` | SharpiesGearJudge |
 | `SharpieLevelWeights` | 1.0.0 | 只对 Sharpie 练级档生效：护甲×4、敏捷×0.15、耐力×1.25、智力×0.8、火抗 2 分/点，让「−129 护甲换 +7 智力」被判成降级 | `/sgjw`、`/sgjw on/off`、`/sgjw reset`、`/sgjw armor 4` | SharpiesGearJudge |
-| `QuestieMobFocus` | 1.9.2 | 在 Questie 追踪器勾选多个任务，面板按任务名分组显示目标。左键图标选中附近的怪物或 NPC 并尝试打团队标记，右键导航到已知位置。支持对话、护送和交任务，脱战可拖动标题栏并按角色保存位置。点击追踪器上方的「刷新距离」手动显示任务距离。当前选中目标的可见姓名板上方显示菱形。任务组旁的「喊人」左键默认发组队邀请到 1、3、5 频道，右键修改并保存聊天频道编号 | `/qmf` 清除勾选，`/qmf reset` 重置位置，`/qmf 标记 开` 或 `/qmf 标记 关` 切换团队标记 | Questie |
+| `QuestieMobFocus` | 1.10.0 | 在 Questie 追踪器勾选多个任务，面板按任务名分组显示目标。左键图标选中附近的怪物或 NPC 并尝试打团队标记，右键导航到已知位置。支持对话、护送和交任务，脱战可拖动标题栏并按角色保存位置。点击追踪器上方的「刷新距离」手动显示任务距离。当前选中目标的可见姓名板上方显示菱形。任务组旁的「喊人」左键默认发组队邀请到 1、3、5 频道，右键设置频道、通用喊话或单任务喊话，支持 {任务链接}、{任务名}、{区域}、{进度} | `/qmf` 清除勾选，`/qmf reset` 重置位置，`/qmf 标记 开` 或 `/qmf 标记 关` 切换团队标记 | Questie |
 | `AddonDebugBoard` | 1.0.0 | 小地图按钮打开调试台：Lua 报错（按来源插件分组、可导 BugSack）、自研模块日志（默认手动记录，调试时 `/adb auto on` 全量采集，错误带 debugstack 堆栈）、加载状态、环境信息，一键生成可复制报告 | `/adb`、`/adb report`、`/adb clear`、`/adb log 文字` | — |
 | `MyCNLocale` | 1.0.0 | 汉化框架总控：运行时翻译 UI 文本 | — | — |
 | `MyCNLocale_BuyEmAll` | 1.0.0 | 汉化「批量购买助手」窗口与二次确认弹窗 | — | MyCNLocale |
