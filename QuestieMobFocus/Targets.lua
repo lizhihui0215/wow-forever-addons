@@ -184,35 +184,71 @@ function addon.GetCreatureId(guid)
     if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
 end
 
-function addon.FindSpawn(spawns, zones, hbd, canSetWaypoint)
-    if type(spawns) ~= "table" or not zones or not zones.GetUiMapIdByAreaId then return end
-    local playerX, playerY, playerInstance
-    if hbd and hbd.GetPlayerWorldPosition and hbd.GetWorldCoordinatesFromZone then
-        playerX, playerY, playerInstance = hbd:GetPlayerWorldPosition()
+function addon.MatchesTarget(target, unit, id, name)
+    if target.Id then
+        return (id or addon.GetCreatureId(UnitGUID(unit))) == target.Id
     end
+    if name == nil then name = UnitName(unit) end
+    return IsTargetName(name) and name == target.Name
+end
 
-    local bestMap, bestX, bestY, bestDistance
-    for areaId, points in pairs(spawns) do
-        local mapId = zones:GetUiMapIdByAreaId(areaId)
-        if mapId and type(points) == "table" and canSetWaypoint(mapId) then
-            for _, point in ipairs(points) do
-                local x, y
-                if type(point) == "table" then x, y = point[1], point[2] end
-                if type(x) == "number" and type(y) == "number" and x > 0 and x <= 100 and y > 0 and y <= 100 then
-                    x, y = x / 100, y / 100
-                    local distance = math.huge
-                    if playerX and playerY and playerInstance then
-                        local worldX, worldY, instance = hbd:GetWorldCoordinatesFromZone(x, y, mapId)
-                        if worldX and worldY and instance == playerInstance then
-                            distance = (worldX - playerX)^2 + (worldY - playerY)^2
-                        end
-                    end
-                    if not bestMap or distance < bestDistance or (distance == bestDistance and mapId < bestMap) then
-                        bestMap, bestX, bestY, bestDistance = mapId, x, y, distance
-                    end
+function addon.FindSpawn(spawns, zones, hbd, canSetWaypoint, playerMap)
+    if type(spawns) ~= "table" or not zones or not zones.GetUiMapIdByAreaId then return end
+    local playerX, playerY, playerWorld
+    local canMeasure = hbd and hbd.GetPlayerWorldPosition and hbd.GetWorldCoordinatesFromZone
+    if canMeasure then playerX, playerY, playerWorld = hbd:GetPlayerWorldPosition() end
+    canMeasure = canMeasure and playerX and playerY and playerWorld ~= nil
+
+    local nearest, sameMap, mapPoints = nil, nil, {}
+    local function AddPoint(mapId, x, y)
+        if not mapId or type(x) ~= "number" or type(y) ~= "number"
+            or not (x >= 0 and x <= 100 and y >= 0 and y <= 100) or not canSetWaypoint(mapId) then return end
+        x, y = x / 100, y / 100
+        local point = {map = mapId, x = x, y = y}
+        local previous = mapPoints[mapId]
+        if not previous or x < previous.x or (x == previous.x and y < previous.y) then
+            mapPoints[mapId] = point
+            if mapId == playerMap then sameMap = point end
+        end
+        if canMeasure then
+            local worldX, worldY, world = hbd:GetWorldCoordinatesFromZone(x, y, mapId)
+            if worldX and worldY and world == playerWorld then
+                point.distance = (worldX - playerX)^2 + (worldY - playerY)^2
+                if not nearest or point.distance < nearest.distance
+                    or (point.distance == nearest.distance and (mapId < nearest.map
+                        or (mapId == nearest.map and (x < nearest.x or (x == nearest.x and y < nearest.y))))) then
+                    nearest = point
                 end
             end
         end
     end
-    return bestMap, bestX, bestY
+
+    for areaId, points in pairs(spawns) do
+        local mapId = zones:GetUiMapIdByAreaId(areaId)
+        if type(points) == "table" then
+            local needsEntrance
+            for _, point in ipairs(points) do
+                if type(point) == "table" then
+                    if point[1] == -1 or point[2] == -1 then
+                        needsEntrance = true
+                    else
+                        AddPoint(mapId, point[1], point[2])
+                    end
+                end
+            end
+            if needsEntrance and type(zones.GetDungeonLocation) == "function" then
+                for _, entrance in pairs(zones:GetDungeonLocation(areaId) or {}) do
+                    AddPoint(zones:GetUiMapIdByAreaId(entrance[1]), entrance[2], entrance[3])
+                end
+            end
+        end
+    end
+    local point = nearest or sameMap
+    if not point then
+        local maps = {}
+        for mapId in pairs(mapPoints) do maps[#maps + 1] = mapId end
+        if #maps > 1 then table.sort(maps); return nil, nil, nil, maps end
+        point = mapPoints[maps[1]]
+    end
+    if point then return point.map, point.x, point.y end
 end

@@ -1,6 +1,6 @@
 local _, addon = ...
 
-function addon.CreateTargetDiamond(size)
+local function CreateTargetDiamond(size)
     local marker = CreateFrame("Frame", nil, UIParent)
     marker:SetFrameStrata("HIGH")
     marker:SetSize(size, size)
@@ -23,55 +23,114 @@ end
 if not C_NamePlate or type(C_NamePlate.GetNamePlateForUnit) ~= "function" then return end
 
 local events = CreateFrame("Frame")
-local marker, currentPlate, plateUnit
+local questMarkers, markedUnits, freeMarkers = {}, {}, {}
+local selectedPlate, selectedUnit, selectedMarker, questTarget
 local queued, reportedAnchorError
 
 local function IsSecret(value)
     return issecretvalue and issecretvalue(value)
 end
 
-local function HideMarker()
-    if currentPlate then
-        marker:Hide()
-        marker:ClearAllPoints()
-    end
-    currentPlate, plateUnit = nil, nil
+local function IsVisible(plate)
+    return plate and not IsSecret(plate) and not (plate.IsForbidden and plate:IsForbidden()) and plate:IsShown()
 end
 
-local function UpdateMarker()
-    local plate = C_NamePlate.GetNamePlateForUnit("target")
-    if not plate or (plate.IsForbidden and plate:IsForbidden()) or not plate:IsShown() then
-        HideMarker()
-        return
-    end
-    local unit = plate.namePlateUnitToken
-    if plate == currentPlate then
-        plateUnit = not IsSecret(unit) and unit or nil
-        return
-    end
-
-    HideMarker()
-    marker = marker or addon.CreateTargetDiamond(16)
-    local ok, err = pcall(marker.SetPoint, marker, "BOTTOM", plate, "TOP", 0, 2)
+local function AnchorMarker(marker, plate, offset)
+    local ok, err = pcall(marker.SetPoint, marker, "BOTTOM", plate, "TOP", 0, offset)
     if not ok then
+        marker:ClearAllPoints()
         if not reportedAnchorError and AddonDebugBoardLog then
             reportedAnchorError = true
             AddonDebugBoardLog("QuestieMobFocus", tostring(err))
         end
-        return
     end
-    plateUnit = not IsSecret(unit) and unit or nil
-    currentPlate = plate
-    marker:Show()
+    return ok
 end
 
-local function QueueUpdate()
+local function RemoveQuestMarker(unit)
+    local plate = markedUnits[unit]
+    if not plate then return end
+    local entry = questMarkers[plate]
+    markedUnits[unit] = nil
+    questMarkers[plate] = nil
+    entry.marker:Hide()
+    entry.marker:ClearAllPoints()
+    freeMarkers[#freeMarkers + 1] = entry.marker
+end
+
+local function UpdateQuestPlate(unit, plate)
+    if IsSecret(unit) or type(unit) ~= "string" then return end
+    if not IsVisible(plate) then RemoveQuestMarker(unit); return end
+    local entry = questMarkers[plate]
+    if entry and entry.unit ~= unit then RemoveQuestMarker(entry.unit); entry = nil end
+    if not questTarget or not addon.MatchesTarget(questTarget, unit) then
+        RemoveQuestMarker(unit)
+        return
+    end
+    if markedUnits[unit] ~= plate then RemoveQuestMarker(unit) end
+    if not entry then
+        local marker = table.remove(freeMarkers) or CreateTargetDiamond(12)
+        if not AnchorMarker(marker, plate, 4) then
+            freeMarkers[#freeMarkers + 1] = marker
+            return
+        end
+        entry = {unit = unit, marker = marker}
+        questMarkers[plate], markedUnits[unit] = entry, plate
+    end
+    entry.marker:SetShown(plate ~= selectedPlate)
+end
+
+local function UpdateSelectedPlate(excludedUnit)
+    local plate = C_NamePlate.GetNamePlateForUnit("target")
+    if not IsVisible(plate) then
+        plate = nil
+    elseif excludedUnit then
+        local unit = plate.namePlateUnitToken
+        if (plate == selectedPlate and selectedUnit == excludedUnit)
+            or (not IsSecret(unit) and unit == excludedUnit) then plate = nil end
+    end
+    if selectedPlate == plate then return end
+
+    local previous = selectedPlate and questMarkers[selectedPlate]
+    selectedPlate, selectedUnit = nil, nil
+    if selectedMarker then
+        selectedMarker:Hide()
+        selectedMarker:ClearAllPoints()
+    end
+    if previous then previous.marker:Show() end
+    if not plate then return end
+
+    selectedMarker = selectedMarker or CreateTargetDiamond(16)
+    if not AnchorMarker(selectedMarker, plate, 2) then return end
+    selectedPlate = plate
+    local unit = plate.namePlateUnitToken
+    selectedUnit = not IsSecret(unit) and unit or nil
+    local duplicate = questMarkers[plate]
+    if duplicate then duplicate.marker:Hide() end
+    selectedMarker:Show()
+end
+
+local function QueueSelectedUpdate()
     if queued then return end
     queued = true
     C_Timer.After(0, function()
         queued = nil
-        UpdateMarker()
+        UpdateSelectedPlate()
     end)
+end
+
+local function RefreshQuestPlates()
+    for unit in pairs(markedUnits) do RemoveQuestMarker(unit) end
+    if not questTarget or not C_NamePlate.GetNamePlates then return end
+    for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+        if IsVisible(plate) then UpdateQuestPlate(plate.namePlateUnitToken, plate) end
+    end
+end
+
+function addon.SetQuestPlateTarget(target)
+    local changed = (questTarget and (questTarget.Id or questTarget.Name)) ~= (target and (target.Id or target.Name))
+    questTarget = target
+    if changed then RefreshQuestPlates() end
 end
 
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -79,18 +138,26 @@ events:RegisterEvent("PLAYER_TARGET_CHANGED")
 events:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 events:SetScript("OnEvent", function(_, event, unit)
-    if event == "NAME_PLATE_UNIT_ADDED" then
-        local exists = UnitExists("target")
-        if not currentPlate and (IsSecret(exists) or exists) then QueueUpdate() end
-    elseif event == "NAME_PLATE_UNIT_REMOVED" then
-        if not currentPlate then return end
-        if not plateUnit or IsSecret(unit) then
-            QueueUpdate()
-        elseif unit == plateUnit then
-            HideMarker()
-            QueueUpdate()
+    if event == "PLAYER_ENTERING_WORLD" then
+        UpdateSelectedPlate()
+        RefreshQuestPlates()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        QueueSelectedUpdate()
+    elseif not IsSecret(unit) and type(unit) == "string" then
+        if event == "NAME_PLATE_UNIT_ADDED" then
+            if questTarget then UpdateQuestPlate(unit, C_NamePlate.GetNamePlateForUnit(unit)) end
+            if not selectedPlate then
+                local exists = UnitExists("target")
+                if IsSecret(exists) or exists then QueueSelectedUpdate() end
+            end
+        else
+            RemoveQuestMarker(unit)
+            if selectedPlate then
+                if not selectedUnit or selectedUnit == unit then
+                    UpdateSelectedPlate(unit)
+                    QueueSelectedUpdate()
+                end
+            end
         end
-    else
-        UpdateMarker()
     end
 end)

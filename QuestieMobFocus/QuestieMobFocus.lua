@@ -1,15 +1,15 @@
 local ADDON, addon = ...
 local loader = _G.QuestieLoader
 local events = CreateFrame("Frame")
-local rowButtons = {}
-local plateMarkers, visibleMarkers = {}, {}
+local rowButtons, pendingQuestUpdates = {}, {}
 local tracker, trackerData, linePool, questieDB, blockedSpawns
 local ensureDistanceButton
 local selectedQuests, questOrder = {}, {}
 local selectionChanged, currentTarget, currentQuestId
 local targetButtons, groupLabels, pages = {}, {}, {}
-local panel, toolbarTitle, previousPage, nextPage, pageText
+local panel, mover, toolbarTitle, previousPage, nextPage, pageText
 local page, targetCount = 1, 0
+local teamMarkersEnabled = true
 local ICON_SIZE, GAP, PADDING, TITLE_HEIGHT = 30, 5, 7, 23
 local COLUMNS, PAGE_ROWS = 6, 8
 local PANEL_WIDTH = PADDING * 2 + COLUMNS * ICON_SIZE + (COLUMNS - 1) * GAP
@@ -25,7 +25,8 @@ _G.QuestieMobFocusStatus = function()
     if not linePool then return "追踪器接口未就绪" end
     return ("任务行 %d · 已勾选任务 %d · 可定位目标 %d · 刷新 %d 次%s"):format(
         rowCount, #questOrder, targetCount, refreshCount,
-        refreshPeakMs and (" · 单次刷新峰值 %.3f ms"):format(refreshPeakMs) or "")
+        (refreshPeakMs and (" · 单次刷新峰值 %.3f ms"):format(refreshPeakMs) or "")
+            .. (addon.GetDistanceBatchCount and (" · 最近一轮测距 %d 条"):format(addon.GetDistanceBatchCount()) or ""))
 end
 
 local function Say(text)
@@ -49,53 +50,14 @@ local function Paint(frame, layer, r, g, b, a)
     return texture
 end
 
-local function ClearPlateMarkers()
-    for unit, marker in pairs(visibleMarkers) do
-        marker:Hide()
-        visibleMarkers[unit] = nil
-    end
+local function Settings()
+    if type(_G.QuestieMobFocusDB) ~= "table" then _G.QuestieMobFocusDB = {} end
+    return _G.QuestieMobFocusDB
 end
 
-local function MatchesUnit(target, unit, unitId)
-    if not unitId then return false end
-    if target.Id then return unitId == target.Id end
-    local name = UnitName(unit)
-    return not (issecretvalue and issecretvalue(name)) and name == target.Name
-end
-
-local function ShowPlateMarker(unit)
-    if not currentTarget or type(unit) ~= "string" or not MatchesUnit(currentTarget, unit, addon.GetCreatureId(UnitGUID(unit))) then return end
-    local plate = C_NamePlate.GetNamePlateForUnit(unit)
-    if not plate or (plate.IsForbidden and plate:IsForbidden()) then return end
-
-    local marker = plateMarkers[plate]
-    if not marker then
-        marker = addon.CreateTargetDiamond(12)
-        marker:SetPoint("BOTTOM", plate, "TOP", 0, 4)
-        plateMarkers[plate] = marker
-    end
-    visibleMarkers[unit] = marker
-    marker:Show()
-end
-
-local function UpdatePlateMarkers()
-    ClearPlateMarkers()
-    if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then return end
-    if not currentTarget then
-        events:UnregisterEvent("NAME_PLATE_UNIT_ADDED")
-        events:UnregisterEvent("NAME_PLATE_UNIT_REMOVED")
-        return
-    end
-
-    events:RegisterEvent("NAME_PLATE_UNIT_ADDED")
-    events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
-    if C_NamePlate.GetNamePlates then
-        for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
-            if not plate.IsForbidden or not plate:IsForbidden() then
-                ShowPlateMarker(plate.namePlateUnitToken)
-            end
-        end
-    end
+local function MapName(id)
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+    return info and info.name or tostring(id)
 end
 
 local function SetWaypoint(target)
@@ -104,17 +66,23 @@ local function SetWaypoint(target)
         Say("当前客户端无法设置地图导航点。")
         return
     end
-    local mapId, x, y = addon.FindSpawn(target.Spawns, loader:ImportModule("ZoneDB"),
-        loader:ImportModule("HBD"), C_Map.CanSetUserWaypointOnMap)
+    local mapId, x, y, candidateMaps = addon.FindSpawn(target.Spawns, loader:ImportModule("ZoneDB"),
+        loader:ImportModule("HBD"), C_Map.CanSetUserWaypointOnMap,
+        C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
     if not mapId then
-        Say("这个目标暂无可导航的坐标。")
+        if candidateMaps then
+            for index, candidate in ipairs(candidateMaps) do candidateMaps[index] = MapName(candidate) end
+            Say("这个目标有多个地图候选：" .. table.concat(candidateMaps, "、"))
+        else
+            Say("这个目标暂无可导航的坐标。")
+        end
         return
     end
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapId, x, y))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
         C_SuperTrack.SetSuperTrackedUserWaypoint(true)
     end
-    Say(("%s · 已标记位置 %.1f, %.1f"):format(target.Name, x * 100, y * 100))
+    Say(("%s · 已标记%s %.1f, %.1f"):format(target.Name, MapName(mapId), x * 100, y * 100))
 end
 
 local function ApplyPosition()
@@ -128,25 +96,52 @@ local function ApplyPosition()
     end
 end
 
-local function StopDrag()
-    if not panel or not panel.dragging or InCombatLockdown() then return end
-    panel.dragging = nil
-    panel:StopMovingOrSizing()
-    panel:SetUserPlaced(false)
-    local left, top = panel:GetLeft(), panel:GetTop()
+local function StopDrag(cancel)
+    if not mover or not mover:IsShown() then return end
+    mover:StopMovingOrSizing()
+    local left, top = mover:GetLeft(), mover:GetTop()
+    mover:Hide()
+    if cancel or InCombatLockdown() then return end
     local screenLeft, screenTop = UIParent:GetLeft(), UIParent:GetTop()
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
     if not (left and top and screenLeft and screenTop and width > 0 and height > 0) then return end
-    _G.QuestieMobFocusDB = {
-        x = math.max(0, math.min(1, (left - screenLeft) / width)),
-        y = math.max(0, math.min(1, (screenTop - top) / height)),
-    }
+    local saved = Settings()
+    saved.x = math.max(0, math.min(1, (left - screenLeft) / width))
+    saved.y = math.max(0, math.min(1, (screenTop - top) / height))
     ApplyPosition()
 end
 
+local function StartDrag()
+    if InCombatLockdown() then
+        Say("脱战后可以拖动任务目标面板。")
+        return
+    end
+    local left, top = panel:GetLeft(), panel:GetTop()
+    local screenLeft, screenTop = UIParent:GetLeft(), UIParent:GetTop()
+    if not (left and top and screenLeft and screenTop) then return end
+    if not mover then
+        -- This preview has no secure children and can stop moving during combat.
+        mover = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        mover:SetFrameStrata("DIALOG")
+        mover:SetMovable(true)
+        mover:SetClampedToScreen(true)
+        mover:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8x8"})
+        mover:SetBackdropColor(0.35, 0.92, 0.80, 0.25)
+    end
+    mover:ClearAllPoints()
+    mover:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left - screenLeft, top - screenTop)
+    mover:SetSize(panel:GetWidth(), panel:GetHeight())
+    mover:Show()
+    mover:StartMoving()
+end
+
 local function RefreshIcons()
-    local unitId = addon.GetCreatureId(UnitGUID("target"))
-    local raidMark = unitId and GetRaidTargetIndex and GetRaidTargetIndex("target")
+    local guid = UnitGUID("target")
+    if issecretvalue and issecretvalue(guid) then guid = nil end
+    local unitId = addon.GetCreatureId(guid)
+    local unitName = guid and UnitName("target")
+    if issecretvalue and issecretvalue(unitName) then unitName = nil end
+    local raidMark = guid and GetRaidTargetIndex and GetRaidTargetIndex("target")
     if (issecretvalue and issecretvalue(raidMark)) or type(raidMark) ~= "number" then raidMark = nil end
     for _, button in ipairs(targetButtons) do
         local target = button.target
@@ -157,13 +152,12 @@ local function RefreshIcons()
                 if selected then button.rim:SetColorTexture(1, 0.72, 0.30)
                 else button.rim:SetColorTexture(0.30, 0.31, 0.37) end
             end
-            local matchesUnit = MatchesUnit(target, "target", unitId)
-            local portrait = matchesUnit and SetPortraitTexture ~= nil
+            local matchesUnit = guid and (target.Id and unitId == target.Id
+                or not target.Id and unitName == target.Name)
+            local portrait = addon.DrawPortrait(button, target.Id or target.Name, matchesUnit and guid)
             local fallback = target.Contact and NPC_ICON or FALLBACK_ICON
-            if portrait then
-                SetPortraitTexture(button.icon, "target")
-                button.icon:SetTexCoord(0, 1, 0, 1)
-            elseif button.portrait ~= false or button.fallback ~= fallback then
+            if not portrait and (button.portrait ~= false or button.fallback ~= fallback) then
+                button.livePortraitGuid, button.livePortraitKey = nil, nil
                 button.icon:SetTexture(fallback)
                 button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             end
@@ -189,9 +183,8 @@ local function ScheduleIconRefresh()
 end
 
 local function SelectTarget(target, questId)
-    local changed = (currentTarget and (currentTarget.Id or currentTarget.Name)) ~= (target and (target.Id or target.Name))
     currentTarget, currentQuestId = target, questId
-    if changed then UpdatePlateMarkers() end
+    if addon.SetQuestPlateTarget then addon.SetQuestPlateTarget(target) end
 end
 
 local RenderToolbar
@@ -217,7 +210,6 @@ local function MakeToolbar()
     panel:SetSize(PANEL_WIDTH, TITLE_HEIGHT)
     panel:SetFrameStrata("HIGH")
     panel:SetClampedToScreen(true)
-    panel:SetMovable(true)
     panel:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8",
         edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 },
@@ -237,15 +229,8 @@ local function MakeToolbar()
     toolbarTitle:SetTextColor(0.98, 0.84, 0.61)
     handle:EnableMouse(true)
     handle:RegisterForDrag("LeftButton")
-    handle:SetScript("OnDragStart", function()
-        if InCombatLockdown() then
-            Say("脱战后可以拖动任务目标面板。")
-            return
-        end
-        panel.dragging = true
-        panel:StartMoving()
-    end)
-    handle:SetScript("OnDragStop", StopDrag)
+    handle:SetScript("OnDragStart", StartDrag)
+    handle:SetScript("OnDragStop", function() StopDrag() end)
     handle:SetScript("OnEnter", function(self) Tip(self, "任务目标", "左键拖动标题栏，自动保存位置。") end)
     handle:SetScript("OnLeave", HideTip)
 
@@ -267,8 +252,8 @@ local function GetTargetButton(index)
 
     button = CreateFrame("Button", nil, panel, "SecureActionButtonTemplate")
     button:SetSize(ICON_SIZE, ICON_SIZE)
-    button:RegisterForClicks("AnyUp", "AnyDown")
-    button:SetAttribute("type1", "macro")
+    button:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonUp")
+    button:SetAttribute("*type1", "macro")
     button.rim = Paint(button, "BACKGROUND", 0.30, 0.31, 0.37)
     button.rim:SetAllPoints()
     button.icon = button:CreateTexture(nil, "ARTWORK")
@@ -282,7 +267,8 @@ local function GetTargetButton(index)
     button:GetHighlightTexture():SetVertexColor(0.23, 0.19, 0.09, 0.55)
     button:SetScript("OnEnter", function(self)
         if self.target then
-            local help = "左键重新查找同名目标，并尝试为存活目标打上团队标记。未找到或只选到尸体时尝试恢复原目标。"
+            local help = "左键重新查找同名目标。未找到或只选到尸体时尝试恢复原目标。"
+            if teamMarkersEnabled then help = help .. "\n找到存活目标时尝试打上团队标记。" end
             if type(self.target.Spawns) == "table" and next(self.target.Spawns) then
                 help = help .. "\n右键导航到已知位置（脱战）。"
             end
@@ -312,8 +298,10 @@ local function HideTargetButtons(first)
         local button = targetButtons[i]
         if button.target then
             button.target, button.questId, button.questName = nil, nil, nil
-            button.targetName, button.marker = nil, nil
-            button:SetAttribute("macrotext1", nil)
+            addon.ReleasePortrait(button)
+            button.targetName, button.markerKey, button.marking = nil, nil, nil
+            button.livePortraitGuid, button.livePortraitKey = nil, nil
+            button:SetAttribute("*macrotext1", nil)
             button:Hide()
         end
     end
@@ -330,7 +318,7 @@ local function GetGroupLabel(index)
     return groupLabels[index]
 end
 
-local function RenderTarget(slot, target, questId, questName, index, x, y)
+local function RenderTarget(slot, target, questId, questName, x, y)
     local button = GetTargetButton(slot)
     if button.x ~= x or button.y ~= y then
         button:ClearAllPoints()
@@ -338,13 +326,21 @@ local function RenderTarget(slot, target, questId, questName, index, x, y)
         button.x, button.y = x, y
     end
     button.target, button.questId, button.questName = target, questId, questName
-    if button.targetName ~= target.Name or button.marker ~= index then
-        -- The click-time reaction decides whether to use a monster or an NPC marker.
-        local hostileMark = MOB_MARKS[index % #MOB_MARKS + 1]
-        local npcMark = NPC_MARKS[index % #NPC_MARKS + 1]
-        local macro = ("/cleartarget\n/targetexact %s\n/tm [harm,nodead]!%d;[exists,nodead]!%d\n/targetlasttarget [noexists][dead]"):format(target.Name, hostileMark, npcMark)
-        button:SetAttribute("macrotext1", macro)
-        button.targetName, button.marker = target.Name, index
+    local markerKey = target.Id or target.Name
+    if button.targetName ~= target.Name or button.markerKey ~= markerKey or button.marking ~= teamMarkersEnabled then
+        local macro = "/cleartarget\n/targetexact " .. target.Name
+        if teamMarkersEnabled then
+            -- Use target identity so sorting and changing pages cannot change its mark.
+            local hash = target.Id or 0
+            if not target.Id then
+                for byte = 1, #target.Name do hash = (hash * 31 + target.Name:byte(byte)) % 65521 end
+            end
+            local hostile = MOB_MARKS[hash % #MOB_MARKS + 1]
+            local friendly = NPC_MARKS[hash % #NPC_MARKS + 1]
+            macro = macro .. ("\n/tm [harm,nodead]!%d;[exists,nodead]!%d"):format(hostile, friendly)
+        end
+        button:SetAttribute("*macrotext1", macro .. "\n/targetlasttarget [noexists][dead]")
+        button.targetName, button.markerKey, button.marking = target.Name, markerKey, teamMarkersEnabled
     end
     button:Show()
 end
@@ -375,7 +371,7 @@ RenderToolbar = function()
             slot = slot + 1
             local x = PADDING + (index % COLUMNS) * (ICON_SIZE + GAP)
             local rowY = y + math.floor(index / COLUMNS) * (ICON_SIZE + GAP)
-            RenderTarget(slot, entry.targets[group.first + index], group.questId, questName, group.offset + index, x, rowY)
+            RenderTarget(slot, entry.targets[group.first + index], group.questId, questName, x, rowY)
         end
         y = y + math.ceil(group.count / COLUMNS) * (ICON_SIZE + GAP) + GAP
     end
@@ -400,7 +396,6 @@ local function BuildPages()
     pages[1] = groups
     for _, questId in ipairs(questOrder) do
         local count = #selectedQuests[questId].targets
-        local offset = targetCount
         targetCount = targetCount + count
         local first = 1
         repeat
@@ -411,7 +406,7 @@ local function BuildPages()
                 pages[#pages + 1] = groups
             end
             local shown = math.min(count - first + 1, (PAGE_ROWS - rows - 1) * COLUMNS)
-            groups[#groups + 1] = {questId = questId, first = first, count = shown, offset = offset + first - 1}
+            groups[#groups + 1] = {questId = questId, first = first, count = shown}
             rows = rows + 1 + math.ceil(shown / COLUMNS)
             first = first + shown
         until first > count
@@ -469,6 +464,12 @@ end
 
 local function RefreshSelected(measureDistance)
     if InCombatLockdown() then return end
+    for questId in pairs(pendingQuestUpdates) do
+        if selectedQuests[questId] and type(trackerData.RefreshQuest) == "function" then
+            trackerData.RefreshQuest(questId)
+        end
+        pendingQuestUpdates[questId] = nil
+    end
     for index = #questOrder, 1, -1 do
         local questId = questOrder[index]
         local quest = trackerData.GetQuest(questId)
@@ -503,7 +504,7 @@ local function RefreshSelected(measureDistance)
         targetCount = 0
         if panel then
             SelectTarget(nil)
-            StopDrag()
+            StopDrag(true)
             HideTargetButtons(1)
             panel:Hide()
         end
@@ -663,36 +664,63 @@ local function Setup()
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("QUEST_REMOVED")
+    events:RegisterEvent("QUEST_TURNED_IN")
+    events:RegisterEvent("GOSSIP_SHOW")
+    events:RegisterEvent("MERCHANT_SHOW")
+    events:RegisterEvent("QUEST_COMPLETE")
     Schedule()
 end
 
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_LOGIN" then
+        teamMarkersEnabled = Settings().teamMarkers ~= false
         Setup()
     elseif event == "PLAYER_REGEN_DISABLED" then
-        StopDrag()
+        StopDrag(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
-        StopDrag()
+        if teamMarkersEnabled ~= (Settings().teamMarkers ~= false) then
+            teamMarkersEnabled = Settings().teamMarkers ~= false
+            selectionChanged = true
+        end
         Schedule()
     elseif event == "PLAYER_TARGET_CHANGED" or event == "RAID_TARGET_UPDATE" then
         ScheduleIconRefresh()
-    elseif event == "NAME_PLATE_UNIT_ADDED" then
-        ShowPlateMarker(unit)
-    elseif event == "NAME_PLATE_UNIT_REMOVED" then
-        local marker = visibleMarkers[unit]
-        if marker then marker:Hide(); visibleMarkers[unit] = nil end
-    elseif event == "QUEST_REMOVED" and selectedQuests[unit] then
-        RemoveSelectedQuest(unit)
-        Schedule()
+    elseif event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
+        if type(unit) == "number" then pendingQuestUpdates[unit] = nil end
+        if selectedQuests[unit] then RemoveSelectedQuest(unit); Schedule() end
+    elseif #questOrder > 0 then
+        local npc = UnitExists("npc")
+        local token = not (issecretvalue and issecretvalue(npc)) and npc and "npc" or "target"
+        local dirty
+        for questId, entry in pairs(selectedQuests) do
+            for _, target in ipairs(entry.targets or {}) do
+                if (target.Contact or target.TurnIn) and addon.MatchesTarget(target, token) then
+                    pendingQuestUpdates[questId], dirty = true, true
+                    break
+                end
+            end
+        end
+        if dirty then Schedule() end
     end
 end)
 
 SLASH_QUESTIEMOBFOCUS1 = "/qmf"
 SlashCmdList.QUESTIEMOBFOCUS = function(msg)
-    if (msg or ""):match("^%s*reset%s*$") then
+    msg = (msg or ""):match("^%s*(.-)%s*$")
+    if msg == "标记 开" or msg == "标记 关" then
+        Settings().teamMarkers = msg == "标记 开"
+        if InCombatLockdown() then
+            Say("团队打标设置将在脱战后生效。")
+        else
+            teamMarkersEnabled = Settings().teamMarkers
+            if panel and panel:IsShown() then RenderToolbar() end
+            Say(teamMarkersEnabled and "已开启团队打标。" or "已关闭团队打标。")
+        end
+    elseif msg == "reset" then
         if InCombatLockdown() then Say("脱战后可以重置面板位置。"); return end
-        _G.QuestieMobFocusDB = nil
+        local saved = Settings()
+        saved.x, saved.y = nil, nil
         if panel then ApplyPosition() end
         Say("任务目标面板位置已重置。")
     elseif not linePool then
