@@ -6,12 +6,14 @@ local plateMarkers, visibleMarkers = {}, {}
 local tracker, trackerData, linePool, questieDB, blockedSpawns
 local ensureDistanceButton
 local selectedQuests, questOrder = {}, {}
-local selectionChanged, currentTarget
-local targets, targetButtons, targetSources = {}, {}, {}
-local panel, toolbarTitle, previousPage, nextPage, pageText, statusText
-local page = 1
+local selectionChanged, currentTarget, currentQuestId
+local targetButtons, groupLabels, pages = {}, {}, {}
+local panel, toolbarTitle, previousPage, nextPage, pageText
+local page, targetCount = 1, 0
 local ICON_SIZE, GAP, PADDING, TITLE_HEIGHT = 30, 5, 7, 23
-local COLUMNS, PAGE_SIZE = 6, 12
+local COLUMNS, PAGE_ROWS = 6, 8
+local PANEL_WIDTH = PADDING * 2 + COLUMNS * ICON_SIZE + (COLUMNS - 1) * GAP
+local GROUP_TITLE_HEIGHT = 16
 local FALLBACK_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 local NPC_ICON = 2056011
 local RAID_MARK_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
@@ -22,7 +24,7 @@ local rowCount, refreshCount, refreshPeakMs = 0, 0, nil
 _G.QuestieMobFocusStatus = function()
     if not linePool then return "追踪器接口未就绪" end
     return ("任务行 %d · 已勾选任务 %d · 可定位目标 %d · 刷新 %d 次%s"):format(
-        rowCount, #questOrder, #targets, refreshCount,
+        rowCount, #questOrder, targetCount, refreshCount,
         refreshPeakMs and (" · 单次刷新峰值 %.3f ms"):format(refreshPeakMs) or "")
 end
 
@@ -158,7 +160,7 @@ local function RefreshIcons()
     for _, button in ipairs(targetButtons) do
         local target = button.target
         if target then
-            local selected = currentTarget ~= nil and (target.Id or target.Name) == (currentTarget.Id or currentTarget.Name)
+            local selected = currentQuestId == button.questId and target == currentTarget
             if selected ~= button.selected then
                 button.selected = selected
                 if selected then button.rim:SetColorTexture(1, 0.72, 0.30)
@@ -185,9 +187,9 @@ local function RefreshIcons()
     end
 end
 
-local function SelectTarget(target)
+local function SelectTarget(target, questId)
     local changed = (currentTarget and (currentTarget.Id or currentTarget.Name)) ~= (target and (target.Id or target.Name))
-    currentTarget = target
+    currentTarget, currentQuestId = target, questId
     if changed then UpdatePlateMarkers() end
 end
 
@@ -202,7 +204,7 @@ local function MakePageButton(text, direction)
     button:GetHighlightTexture():SetVertexColor(0.23, 0.18, 0.08, 0.45)
     button:SetScript("OnClick", function()
         if InCombatLockdown() then return end
-        page = math.max(1, math.min(math.ceil(#targets / PAGE_SIZE), page + direction))
+        page = math.max(1, math.min(#pages, page + direction))
         RenderToolbar()
     end)
     return button
@@ -211,7 +213,7 @@ end
 local function MakeToolbar()
     if panel then return end
     panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    panel:SetSize(104, 65)
+    panel:SetSize(PANEL_WIDTH, TITLE_HEIGHT)
     panel:SetFrameStrata("HIGH")
     panel:SetClampedToScreen(true)
     panel:SetMovable(true)
@@ -255,10 +257,6 @@ local function MakeToolbar()
     pageText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     pageText:SetPoint("RIGHT", nextPage, "LEFT")
     pageText:SetPoint("LEFT", previousPage, "RIGHT")
-    statusText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("TOPLEFT", PADDING, -TITLE_HEIGHT - 8)
-    statusText:SetPoint("RIGHT", -PADDING, 0)
-    statusText:SetJustifyH("LEFT")
     panel:Hide()
 end
 
@@ -268,8 +266,6 @@ local function GetTargetButton(index)
 
     button = CreateFrame("Button", nil, panel, "SecureActionButtonTemplate")
     button:SetSize(ICON_SIZE, ICON_SIZE)
-    local column, row = (index - 1) % COLUMNS, math.floor((index - 1) / COLUMNS)
-    button:SetPoint("TOPLEFT", PADDING + column * (ICON_SIZE + GAP), -TITLE_HEIGHT - row * (ICON_SIZE + GAP))
     button:RegisterForClicks("AnyUp", "AnyDown")
     button:SetAttribute("type1", "macro")
     button.rim = Paint(button, "BACKGROUND", 0.30, 0.31, 0.37)
@@ -290,8 +286,7 @@ local function GetTargetButton(index)
                 help = help .. "\n右键导航到已知位置（脱战）。"
             end
             if self.target.TurnIn then help = "交任务 NPC\n" .. help end
-            local sources = targetSources[self.target.Id or self.target.Name]
-            if sources then help = "任务：" .. table.concat(sources, "、") .. "\n" .. help end
+            if self.questName then help = "任务：" .. self.questName .. "\n" .. help end
             Tip(self, self.target.Name, help)
         end
     end)
@@ -299,10 +294,10 @@ local function GetTargetButton(index)
     button:SetScript("PostClick", function(self, mouseButton, down)
         if not self.target or down then return end
         if mouseButton == "LeftButton" then
-            SelectTarget(self.target)
+            SelectTarget(self.target, self.questId)
             RefreshIcons()
         elseif mouseButton == "RightButton" and not InCombatLockdown() then
-            SelectTarget(self.target)
+            SelectTarget(self.target, self.questId)
             RefreshIcons()
             SetWaypoint(self.target)
         end
@@ -315,7 +310,7 @@ local function HideTargetButtons(first)
     for i = first, #targetButtons do
         local button = targetButtons[i]
         if button.target then
-            button.target = nil
+            button.target, button.questId, button.questName = nil, nil, nil
             button.targetName, button.marker = nil, nil
             button:SetAttribute("macrotext1", nil)
             button:Hide()
@@ -323,49 +318,103 @@ local function HideTargetButtons(first)
     end
 end
 
-RenderToolbar = function(message)
-    local numPages = math.max(1, math.ceil(#targets / PAGE_SIZE))
-    page = math.min(page, numPages)
-    local first = (page - 1) * PAGE_SIZE
-    local count = math.min(PAGE_SIZE, #targets - first)
-    for i = 1, count do
-        local target = targets[first + i]
-        local button = GetTargetButton(i)
-        local index = first + i - 1
-        button.target = target
-        if button.targetName ~= target.Name or button.marker ~= index then
-            -- Questie can label a friendly objective as a monster. Let the click-time reaction decide the mark.
-            local hostileMark = MOB_MARKS[index % #MOB_MARKS + 1]
-            local npcMark = NPC_MARKS[index % #NPC_MARKS + 1]
-            local macro = ("/cleartarget\n/targetexact %s\n/tm [harm,nodead]!%d;[exists,nodead]!%d\n/targetlasttarget [noexists]"):format(target.Name, hostileMark, npcMark)
-            button:SetAttribute("macrotext1", macro)
-            button.targetName, button.marker = target.Name, index
-        end
-        button:Show()
+local function GetGroupLabel(index)
+    if not groupLabels[index] then
+        local label = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        label:SetWidth(PANEL_WIDTH - PADDING * 2)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        groupLabels[index] = label
     end
-    HideTargetButtons(count + 1)
+    return groupLabels[index]
+end
+
+local function RenderTarget(slot, target, questId, questName, index, x, y)
+    local button = GetTargetButton(slot)
+    if button.x ~= x or button.y ~= y then
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", x, -y)
+        button.x, button.y = x, y
+    end
+    button.target, button.questId, button.questName = target, questId, questName
+    if button.targetName ~= target.Name or button.marker ~= index then
+        -- The click-time reaction decides whether to use a monster or an NPC marker.
+        local hostileMark = MOB_MARKS[index % #MOB_MARKS + 1]
+        local npcMark = NPC_MARKS[index % #NPC_MARKS + 1]
+        local macro = ("/cleartarget\n/targetexact %s\n/tm [harm,nodead]!%d;[exists,nodead]!%d\n/targetlasttarget [noexists]"):format(target.Name, hostileMark, npcMark)
+        button:SetAttribute("macrotext1", macro)
+        button.targetName, button.marker = target.Name, index
+    end
+    button:Show()
+end
+
+RenderToolbar = function()
+    page = math.min(page, #pages)
+    local groups = pages[page]
+    local y, slot = TITLE_HEIGHT + PADDING, 0
+
+    for groupIndex, group in ipairs(groups) do
+        local entry = selectedQuests[group.questId]
+        local quest = entry.quest
+        local questName = quest and quest.name or ("任务 %d"):format(group.questId)
+        local heading = questName
+        if group.first > 1 then heading = heading .. "（续）" end
+        if group.count == 0 then
+            heading = heading .. ((not quest or quest.objectivesLoaded == false) and " · 读取中" or " · 暂无目标")
+        end
+
+        local label = GetGroupLabel(groupIndex)
+        label:ClearAllPoints()
+        label:SetPoint("TOPLEFT", panel, "TOPLEFT", PADDING, -y)
+        label:SetText(heading)
+        label:Show()
+        y = y + GROUP_TITLE_HEIGHT
+
+        for index = 0, group.count - 1 do
+            slot = slot + 1
+            local x = PADDING + (index % COLUMNS) * (ICON_SIZE + GAP)
+            local rowY = y + math.floor(index / COLUMNS) * (ICON_SIZE + GAP)
+            RenderTarget(slot, entry.targets[group.first + index], group.questId, questName, group.offset + index, x, rowY)
+        end
+        y = y + math.ceil(group.count / COLUMNS) * (ICON_SIZE + GAP) + GAP
+    end
+    HideTargetButtons(slot + 1)
+    for index = #groups + 1, #groupLabels do groupLabels[index]:Hide() end
 
     toolbarTitle:SetText(("任务目标 (%d)"):format(#questOrder))
-    previousPage:SetShown(numPages > 1)
-    nextPage:SetShown(numPages > 1)
-    pageText:SetShown(numPages > 1)
-    pageText:SetText(("%d/%d"):format(page, numPages))
+    previousPage:SetShown(#pages > 1)
+    nextPage:SetShown(#pages > 1)
+    pageText:SetShown(#pages > 1)
+    pageText:SetText(("%d/%d"):format(page, #pages))
     previousPage:SetEnabled(page > 1)
-    nextPage:SetEnabled(page < numPages)
-    statusText:SetShown(count == 0)
-    local width, height
-    if count == 0 then
-        statusText:SetText(message or "暂无可定位的 NPC 或怪物。")
-        width, height = 208, 50
-    else
-        local columns = math.min(count, COLUMNS)
-        local gridWidth = PADDING * 2 + columns * ICON_SIZE + (columns - 1) * GAP
-        local rows = math.ceil(count / COLUMNS)
-        width = math.max(numPages > 1 and 152 or 108, gridWidth)
-        height = TITLE_HEIGHT + rows * ICON_SIZE + (rows - 1) * GAP + PADDING
-    end
-    if panel:GetWidth() ~= width or panel:GetHeight() ~= height then panel:SetSize(width, height) end
+    nextPage:SetEnabled(page < #pages)
+    if panel:GetHeight() ~= y then panel:SetHeight(y) end
     RefreshIcons()
+end
+
+local function BuildPages()
+    wipe(pages)
+    targetCount = 0
+    local groups, rows = {}, 0
+    pages[1] = groups
+    for _, questId in ipairs(questOrder) do
+        local count = #selectedQuests[questId].targets
+        local offset = targetCount
+        targetCount = targetCount + count
+        local first = 1
+        repeat
+            local needed = math.ceil((count - first + 1) / COLUMNS)
+            -- Start a new page when the next group will not fit.
+            if rows >= PAGE_ROWS - 1 or (rows > 0 and needed + 1 > PAGE_ROWS - rows) then
+                groups, rows = {}, 0
+                pages[#pages + 1] = groups
+            end
+            local shown = math.min(count - first + 1, (PAGE_ROWS - rows - 1) * COLUMNS)
+            groups[#groups + 1] = {questId = questId, first = first, count = shown, offset = offset + first - 1}
+            rows = rows + 1 + math.ceil(shown / COLUMNS)
+            first = first + shown
+        until first > count
+    end
 end
 
 local function UpdateChecks()
@@ -404,7 +453,6 @@ end
 
 local function RefreshSelected()
     if InCombatLockdown() then return end
-    local loading
     for index = #questOrder, 1, -1 do
         local questId = questOrder[index]
         local quest = trackerData.GetQuest(questId)
@@ -417,7 +465,6 @@ local function RefreshSelected()
             local entry = selectedQuests[questId]
             local signature = quest and (quest.layoutSignature or quest.Objectives)
             local enrichment = quest and quest.enrichment
-            loading = loading or not quest or quest.objectivesLoaded == false
             if not entry.targets or entry.quest ~= quest or entry.state ~= state
                 or entry.signature ~= signature or entry.enrichment ~= enrichment then
                 entry.quest, entry.state, entry.signature, entry.enrichment = quest, state, signature, enrichment
@@ -431,9 +478,9 @@ local function RefreshSelected()
     if not selectionChanged then return end
     selectionChanged = false
     UpdateChecks()
-    wipe(targets)
-    wipe(targetSources)
     if #questOrder == 0 then
+        wipe(pages)
+        targetCount = 0
         if panel then
             SelectTarget(nil)
             StopDrag()
@@ -446,31 +493,32 @@ local function RefreshSelected()
         return
     end
 
-    local targetIndexes = {}
-    for _, questId in ipairs(questOrder) do
-        local entry = selectedQuests[questId]
-        local questName = entry.quest and entry.quest.name or tostring(questId)
+    BuildPages()
+    local keep, firstQuestId
+    local entry = currentQuestId and selectedQuests[currentQuestId]
+    if currentTarget and entry then
+        local key = currentTarget.Id or currentTarget.Name
         for _, target in ipairs(entry.targets) do
-            local key = target.Id or target.Name
-            local index = targetIndexes[key]
-            if not index then
-                index = #targets + 1
-                targetIndexes[key] = index
-                targets[index] = target
-                targetSources[key] = {}
-            elseif not next(targets[index].Spawns or {}) and next(target.Spawns or {}) then
-                targets[index] = target
+            if (target.Id or target.Name) == key then
+                keep = target
+                break
             end
-            local sources = targetSources[key]
-            sources[#sources + 1] = questName
+        end
+    end
+    if not keep then
+        for _, questId in ipairs(questOrder) do
+            local first = selectedQuests[questId].targets[1]
+            if first then
+                keep, firstQuestId = first, questId
+                break
+            end
         end
     end
 
     MakeToolbar()
-    local activeIndex = currentTarget and targetIndexes[currentTarget.Id or currentTarget.Name]
-    SelectTarget(targets[activeIndex or 1])
-    RenderToolbar(loading and "正在等待读取任务目标…" or nil)
-    if #targets > 0 then
+    SelectTarget(keep, firstQuestId or (keep and currentQuestId))
+    RenderToolbar()
+    if targetCount > 0 then
         events:RegisterEvent("PLAYER_TARGET_CHANGED")
         events:RegisterEvent("RAID_TARGET_UPDATE")
     else
