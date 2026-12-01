@@ -1,0 +1,477 @@
+[
+  {
+    "name": "Attune",
+    "source": "https://www.curseforge.com/wow/addons/attune",
+    "folders": [
+      "Attune"
+    ],
+    "provider": "Curse",
+    "id": "414434",
+    "version_id": "9885149"
+  },
+  {
+    "name": "BugGrabber",
+    "source": "https://www.curseforge.com/wow/addons/bug-grabber",
+    "folders": [
+      "!BugGrabber"
+    ],
+    "provider": "Curse",
+    "id": "13344",
+    "version_id": "9277326"
+  },
+  {
+    "name": "BugSack",
+    "source": "https://www.curseforge.com/wow/addons/bugsack",
+    "folders": [
+      "BugSack"
+    ],
+    "provider": "Curse",
+    "id": "6273",
+    "version_id": "9336367"
+  },
+  {
+    "name": "BuyEmAll Forever Fix",
+    "source": "https://www.curseforge.com/wow/addons/buyemall-forever-fix",
+    "folders": [
+      "BuyEmAllForeverFix"
+    ],
+    "provider": "Curse",
+    "id": "1743323",
+    "version_id": "9941381"
+  },
+  {
+    "name": "DungeonJournal",
+    "source": "https://www.curseforge.com/wow/addons/dungeonjournal",
+    "folders": [
+      "ForeverDungeonJournal"
+    ],
+    "provider": "Curse",
+    "id": "1707971",
+    "version_id": "9930612"
+  },
+  {
+    "name": "DungeonsForever 无限副本手册",
+    "source": "https://www.curseforge.com/wow/addons/dungeonsforever",
+    "folders": [
+      "DF_CNLocale",
+      "DungeonsForever",
+      "DungeonsForeverClass",
+      "DungeonsForeverExplore",
+      "DungeonsForeverFaction",
+      "DungeonsForeverGear",
+      "DungeonsForeverProf",
+      "DungeonsForeverPvP",
+      "DungeonsForeverQuest",
+      "DungeonsForeverSpell"
+    ],
+    "provider": "Curse",
+    "id": "1709577",
+    "version_id": "9939239"
+  },
+  {
+    "name": "EasyAuction",
+    "source": "https://www.curseforge.com/wow/addons/easyauction",
+    "folders": [
+      "EasyAuction"
+    ],
+    "provider": "Curse",
+    "id": "1595608",
+    "version_id": "9819461"
+  },
+  {
+    "name": "GatherMate2_Data (Retail & Forever)",
+    "source": "https://www.curseforge.com/wow/addons/gathermate2_data",
+    "folders": [
+      "GatherMate2_Data"
+    ],
+    "provider": "Curse",
+    "id": "26737",
+    "version_id": "9601113"
+  },
+  {
+    "name": "GearInsight Forever",
+    "source": "https://www.curseforge.com/wow/addons/gearinsight-forever",
+    "folders": [
+      "GearInsight_Forever",
+      "GearInsight_Forever_Bag",
+      "GearInsight_Forever_Bis",
+      "GearInsight_Forever_BisChain",
+      "GearInsight_Forever_BisShare",
+      "GearInsight_Forever_BuffAura",
+      "GearInsight_Forever_BuffCheck",
+      "GearInsight_Forever_ClassHunter",
+      "GearInsight_Forever_ClassMage",
+      "GearInsight_Forever_ClassRogue",
+      "GearInsight_Forever_ClassWarlock",
+      "GearInsight_Forever_Dura",
+      "GearInsight_Forever_Gate",
+      "GearInsight_Forever_Group",
+      "GearInsight_Forever_GroupMage",
+      "GearInsight_Forever_GroupRec",
+      "GearInsight_Forever_GroupUI",
+      "GearInsight_Forever_Guild",
+      "GearInsight_Forever_InspBis",
+      "GearInsight_Forever_LayerUI",
+      "GearInsight_Forever_LfgScan",
+      "GearInsight_Forever_Mount",
+      "GearInsight_Forever_Party",
+      "GearInsight_Forever_PartyUI",
+      "GearInsight_Forever_QuestFarm",
+      "GearInsight_Forever_RaidComp",
+      "GearInsight_Forever_SSMenu",
+      "GearInsight_Forever_SSPop",
+      "GearInsight_Forever_StatThr",
+      "GearInsight_Forever_Xp"
+    ],
+    "provider": "Curse",
+    "id": "1733020",
+    "version_id": "9944615"
+  },
+  {
+    "name": "HarvestMate: Herbalism, Mining & Skinning Helper",
+    "source": "https://www.curseforge.com/wow/addons/harvestmate-herbalism-mining-skinning-helper",
+    "folders": [
+      "HarvestMate"
+    ],
+    "provider": "Curse",
+    "id": "1791624",
+    "version_id": "9944233"
+  },
+  {
+    "name": "Itemrack Forever Edition",
+    "source": "https://www.curseforge.com/wow/addons/itemrack-forever-edition",
+    "folders": [
+      "ItemRackForever"
+    ],
+    "provider": "Curse",
+    "id": "1710740",
+    "version_id": "9926870"
+  },
+  {
+    "name": "LFG - How It Should Be",
+    "source": "https://www.curseforge.com/wow/addons/lfg-how-it-should-be",
+    "folders": [
+      "LFG - How It Should Be"
+    ],
+    "provider": "Curse",
+    "id": "1811732",
+    "version_id": "9919926"
+  },
+  {
+    "name": "Lueur",
+    "source": "https://www.curseforge.com/wow/addons/lueur",
+    "folders": [
+      "Lueur"
+    ],
+    "provider": "Curse",
+    "id": "1732324",
+    "version_id": "9661950"
+  },
+  {
+    "name": "OpenMap",
+    "source": "https://www.curseforge.com/wow/addons/openmap",
+    "folders": [
+      "OpenMap"
+    ],
+    "provider": "Curse",
+    "id": "1735937",
+    "version_id": "9915015"
+  },
+  {
+    "name": "Plater Nameplates",
+    "source": "https://www.curseforge.com/wow/addons/plater-nameplates",
+    "folders": [
+      "Plater"
+    ],
+    "provider": "Curse",
+    "id": "100547",
+    "version_id": "9880206"
+  },
+  {
+    "name": "Questie",
+    "source": "https://www.curseforge.com/wow/addons/questie",
+    "folders": [
+      "Questie",
+      "QuestieTrace"
+    ],
+    "provider": "Curse",
+    "id": "334372",
+    "version_id": "9866011"
+  },
+  {
+    "name": "QuestieDB",
+    "source": "https://www.curseforge.com/wow/addons/questiedb",
+    "folders": [
+      "QuestieDB"
+    ],
+    "provider": "Curse",
+    "id": "1696795",
+    "version_id": "9865870"
+  },
+  {
+    "name": "Sharpie's Gear Judge",
+    "source": "https://www.curseforge.com/wow/addons/sharpies-gear-judge",
+    "folders": [
+      "SharpiesGearJudge"
+    ],
+    "provider": "Curse",
+    "id": "1404866",
+    "version_id": "9940548"
+  },
+  {
+    "name": "SilverDragon - Rare Scanner",
+    "source": "https://www.curseforge.com/wow/addons/silver-dragon",
+    "folders": [
+      "SilverDragon",
+      "SilverDragon_History",
+      "SilverDragon_Overlay",
+      "SilverDragon_RangeExtender"
+    ],
+    "provider": "Curse",
+    "id": "14647",
+    "version_id": "9642663"
+  },
+  {
+    "name": "Waypoint UI",
+    "source": "https://www.curseforge.com/wow/addons/waypointui",
+    "folders": [
+      "WaypointUI"
+    ],
+    "provider": "Curse",
+    "id": "1275146",
+    "version_id": "9943379"
+  },
+  {
+    "name": "What's Training?",
+    "source": "https://www.curseforge.com/wow/addons/whats-training",
+    "folders": [
+      "WhatsTraining"
+    ],
+    "provider": "Curse",
+    "id": "324944",
+    "version_id": "9828272"
+  },
+  {
+    "name": "Baganator",
+    "source": "https://www.curseforge.com/wow/addons/baganator",
+    "folders": [
+      "Baganator"
+    ],
+    "provider": "CurseForge",
+    "id": "914482",
+    "version_id": "9826681"
+  },
+  {
+    "name": "Bartender4",
+    "source": "https://www.curseforge.com/wow/addons/bartender4",
+    "folders": [
+      "Bartender4"
+    ],
+    "provider": "CurseForge",
+    "id": "13501",
+    "version_id": "9702743"
+  },
+  {
+    "name": "BlizzMove",
+    "source": "https://www.curseforge.com/wow/addons/blizzmove",
+    "folders": [
+      "BlizzMove"
+    ],
+    "provider": "CurseForge",
+    "id": "17809"
+  },
+  {
+    "name": "DBM - Deadly Boss Mods (DBM-Core)",
+    "source": "https://www.curseforge.com/wow/addons/deadly-boss-mods",
+    "folders": [
+      "DBM-Brawlers",
+      "DBM-Core",
+      "DBM-GUI",
+      "DBM-Lairs-Midnight",
+      "DBM-Midnight",
+      "DBM-Raids-Midnight",
+      "DBM-StatusBarTimers",
+      "DBM-VPVEM"
+    ],
+    "provider": "CurseForge",
+    "id": "3358",
+    "version_id": "9840002"
+  },
+  {
+    "name": "DBM 无限地下城",
+    "source": "https://www.curseforge.com/wow/addons/deadly-boss-mods-dbm-dungeons",
+    "folders": [
+      "DBM-Party-Forever"
+    ],
+    "provider": "CurseForge",
+    "id": "314994",
+    "note": "在 DBM Core 之后安装，选择标为 Forever 的地下城文件。"
+  },
+  {
+    "name": "Details! Damage Meter",
+    "source": "https://www.curseforge.com/wow/addons/details",
+    "folders": [
+      "Details",
+      "Details_Compare2",
+      "Details_DataStorage",
+      "Details_EncounterDetails",
+      "Details_RaidCheck",
+      "Details_Streamer",
+      "Details_TinyThreat",
+      "Details_Vanguard"
+    ],
+    "provider": "CurseForge",
+    "id": "61284",
+    "version_id": "9801507"
+  },
+  {
+    "name": "Druid Form Mana",
+    "source": "https://www.curseforge.com/wow/addons/druid-form-mana",
+    "folders": [
+      "DruidFormMana"
+    ],
+    "provider": "CurseForge",
+    "id": "1708408"
+  },
+  {
+    "name": "EasyMarksForever",
+    "source": "https://www.curseforge.com/wow/addons/easymarksforever",
+    "folders": [
+      "EasyMarksForever"
+    ],
+    "provider": "CurseForge",
+    "id": "1723093",
+    "version_id": "9368759"
+  },
+  {
+    "name": "Forever Fishing",
+    "source": "https://www.curseforge.com/wow/addons/forever-fishing",
+    "folders": [
+      "ForeverFishing"
+    ],
+    "provider": "CurseForge",
+    "id": "1708816",
+    "version_id": "9847207"
+  },
+  {
+    "name": "GatherMate2",
+    "source": "https://www.curseforge.com/wow/addons/gathermate2",
+    "folders": [
+      "GatherMate2",
+      "GatherMate2Storage_Dragonflight",
+      "GatherMate2Storage_Midnight",
+      "GatherMate2Storage_TheWarWithin"
+    ],
+    "provider": "CurseForge",
+    "id": "26120",
+    "version_id": "9600843"
+  },
+  {
+    "name": "GSE: Sequences, Variables, Macros",
+    "source": "https://www.curseforge.com/wow/addons/gse-gnome-sequencer-enhanced-advanced-macros",
+    "folders": [
+      "GSE",
+      "GSE_Actionbar",
+      "GSE_GUI",
+      "GSE_LDB",
+      "GSE_Options",
+      "GSE_Utils"
+    ],
+    "provider": "CurseForge",
+    "id": "101161",
+    "version_id": "9780503"
+  },
+  {
+    "name": "Leatrix Maps",
+    "source": "https://www.curseforge.com/wow/addons/leatrix-maps",
+    "folders": [
+      "Leatrix_Maps"
+    ],
+    "provider": "CurseForge",
+    "id": "298842",
+    "version_id": "9820757"
+  },
+  {
+    "name": "Leatrix Plus",
+    "source": "https://www.curseforge.com/wow/addons/leatrix-plus",
+    "folders": [
+      "Leatrix_Plus"
+    ],
+    "provider": "CurseForge",
+    "id": "94855",
+    "version_id": "9820759"
+  },
+  {
+    "name": "MinimapButtonButton",
+    "source": "https://www.curseforge.com/wow/addons/minimapbuttonbutton",
+    "folders": [
+      "MinimapButtonButton"
+    ],
+    "provider": "CurseForge",
+    "id": "446096",
+    "version_id": "9632718"
+  },
+  {
+    "name": "PallyPower",
+    "source": "https://www.curseforge.com/wow/addons/pally-power",
+    "folders": [
+      "PallyPower"
+    ],
+    "provider": "CurseForge",
+    "id": "2703"
+  },
+  {
+    "name": "RestedXP Guides",
+    "source": "https://www.curseforge.com/wow/addons/restedxp-guide",
+    "folders": [
+      "RXPGuides"
+    ],
+    "provider": "CurseForge",
+    "id": "486246",
+    "note": "提供作者发布的基础插件。若需要路线，请通过作者提供的渠道获取。"
+  },
+  {
+    "name": "Syndicator",
+    "source": "https://www.curseforge.com/wow/addons/syndicator",
+    "folders": [
+      "Syndicator"
+    ],
+    "provider": "CurseForge",
+    "id": "988370",
+    "version_id": "9738018"
+  },
+  {
+    "name": "WhisperPop",
+    "source": "https://github.com/Witnesscm/WhisperPop",
+    "folders": [
+      "WhisperPop"
+    ],
+    "provider": "GitHub",
+    "id": "Witnesscm/WhisperPop"
+  },
+  {
+    "name": "CChatNotifier 无限移植版",
+    "source": "https://bbs.nga.cn/read.php?tid=18499801",
+    "folders": [
+      "CChatNotifier"
+    ],
+    "provider": "manual",
+    "note": "本机为 1.1-wuxian。链接是原插件的帖子，具体的无限移植包需向移植作者获取；原版不可直接替换。"
+  },
+  {
+    "name": "Cell 无限移植版",
+    "folders": [
+      "Cell"
+    ],
+    "provider": "manual",
+    "note": "本机为 r277.9.9.2-forever。已确认原版 Cell 的下载页与本机移植版不同，请向移植作者索取原帖和新版。"
+  },
+  {
+    "name": "GSE 批量删除工具",
+    "folders": [
+      "GSE_LHFSDEL"
+    ],
+    "provider": "manual",
+    "note": "本机为灵魂复苏的 1.0.4。还未核实这版的公开分发地址，请向作者获取。"
+  }
+]
