@@ -8,8 +8,17 @@
 
 | 想装什么 | 下载哪个文件 |
 |---|---|
+| 解压即用，包含金色目标提醒、原生熊爪宏和 HarvestMate | `wow-heidi-…-offline.zip` |
 | 安装整合包，包含自研和第三方插件的安装清单 | `wow-forever-pack-…-share.zip` |
 | 只手动安装 Heidi 自研模块 | `wow-heidi-…-forever.zip` |
+
+### 安装离线精简版
+
+1. 完全退出游戏，下载 [Heidi 离线精简版](https://github.com/lizhihui0215/wow-heidi/releases/download/v2026.12.01.2/wow-heidi-2026.12.01.2-offline.zip) 并解压。
+2. 把解压后的 `AddOns` 放进 `World of Warcraft/_forever_/Interface`。如果已有 `AddOns`，就把里面的三个插件文件夹放进现有目录。
+3. 重开游戏，在角色选择界面的「插件」里勾选要用的模块。开启姓名板，再选中一个目标，就能看到金色微闪提醒。德鲁伊可用 `/bearmacro` 设置熊爪宏，采集可用 `/hm`。
+
+整个安装过程只用这一个 ZIP。包内 `README.txt` 有路径示例和更新方法。
 
 ### 安装整合包（推荐）
 
