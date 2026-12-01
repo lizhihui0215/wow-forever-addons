@@ -11,7 +11,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-RELEASE_REPO = "lizhihui0215/wow-forever-addons"
+RELEASE_REPO = "lizhihui0215/wow-heidi"
+PROJECT_NAME = RELEASE_REPO.split("/")[1]
 
 
 def tracked_addon_files():
@@ -41,7 +42,7 @@ def wowup_import(sources):
         if entry["provider"] in {"Curse", "GitHub"}
     ]
     third_party_count = len(addons)
-    addons.append({"name": "wow-forever-addons", "provider_name": "GitHub", "id": RELEASE_REPO})
+    addons.append({"name": PROJECT_NAME, "provider_name": "GitHub", "id": RELEASE_REPO})
     payload = {"collection_name": "魔兽世界无限插件整合包", "client_type": "Forever", "addons": addons}
     encoded = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
     return encoded.decode("ascii") + "\n", third_party_count
@@ -76,7 +77,7 @@ def setup_guide(addon_zip, addon_count, imported_count):
    https://wowup.io/download
 2. 在「我的插件」菜单选择「导入/导出插件」，复制 WowUp-导入.txt 的全部内容，
    粘贴到导入页面。确认后安装 {imported_count} 个第三方项目和整套自研插件。
-   以后在 WowUp 更新这些项目。自研插件在 WowUp 里显示为 wow-forever-addons。
+   以后在 WowUp 更新这些项目。自研插件在 WowUp 里显示为 {PROJECT_NAME}。
 3. 打开「第三方插件来源.md」，按链接给其余项目选择 Forever 文件。
    标为 CurseForge 的项目交给官方客户端安装和更新。
    https://www.curseforge.com/download/app
@@ -108,7 +109,7 @@ def main():
     import_text, import_count = wowup_import(sources)
 
     args.output.mkdir(parents=True, exist_ok=True)
-    addon_zip = args.output / f"wow-forever-addons-{args.version}-forever.zip"
+    addon_zip = args.output / f"{PROJECT_NAME}-{args.version}-forever.zip"
     share_zip = args.output / f"wow-forever-pack-{args.version}-share.zip"
     for archive in (addon_zip, share_zip):
         if archive.exists():
