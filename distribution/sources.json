@@ -460,11 +460,13 @@
   },
   {
     "name": "Cell 无限移植版",
+    "source": "https://github.com/NeeRgY/Cell",
     "folders": [
       "Cell"
     ],
-    "provider": "manual",
-    "note": "本机为 r277.9.9.2-forever。已确认原版 Cell 的下载页与本机移植版不同，请向移植作者索取原帖和新版。"
+    "provider": "GitHub",
+    "id": "NeeRgY/Cell",
+    "note": "跟随 NeeRgY 的移植版发布页更新。"
   },
   {
     "name": "GSE 批量删除工具",
