@@ -1,19 +1,30 @@
 local _, addon = ...
 
-local function CreateTargetDiamond(size)
+local function CreateTargetDiamond(size, isSelected)
     local marker = CreateFrame("Frame", nil, UIParent)
     marker:SetFrameStrata("HIGH")
     marker:SetSize(size, size)
     marker:EnableMouse(false)
 
     local rim = marker:CreateTexture(nil, "BACKGROUND")
-    rim:SetColorTexture(0.07, 0.10, 0.13)
+    local fill = marker:CreateTexture(nil, "ARTWORK")
+    local fillSize = size - 4
+    if isSelected then
+        rim:SetColorTexture(0.04, 0.06, 0.14)
+        local outline = marker:CreateTexture(nil, "BORDER")
+        outline:SetColorTexture(0.94, 0.97, 1)
+        outline:SetSize(fillSize, fillSize)
+        outline:SetPoint("CENTER")
+        outline:SetRotation(math.pi / 4)
+        fill:SetColorTexture(0.12, 0.32, 1)
+        fillSize = fillSize - 3
+    else
+        rim:SetColorTexture(0.07, 0.10, 0.13)
+        fill:SetColorTexture(0.35, 0.92, 0.80)
+    end
     rim:SetAllPoints()
     rim:SetRotation(math.pi / 4)
-
-    local fill = marker:CreateTexture(nil, "ARTWORK")
-    fill:SetColorTexture(0.35, 0.92, 0.80)
-    fill:SetSize(size - 4, size - 4)
+    fill:SetSize(fillSize, fillSize)
     fill:SetPoint("CENTER")
     fill:SetRotation(math.pi / 4)
     marker:Hide()
@@ -100,8 +111,9 @@ local function UpdateSelectedPlate(excludedUnit)
     if previous then previous.marker:Show() end
     if not plate then return end
 
-    selectedMarker = selectedMarker or CreateTargetDiamond(16)
-    if not AnchorMarker(selectedMarker, plate, 2) then return end
+    selectedMarker = selectedMarker or CreateTargetDiamond(18, true)
+    -- Leave room for the aura icons directly above the nameplate.
+    if not AnchorMarker(selectedMarker, plate, 30) then return end
     selectedPlate = plate
     local unit = plate.namePlateUnitToken
     selectedUnit = not IsSecret(unit) and unit or nil
