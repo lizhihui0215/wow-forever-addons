@@ -16,7 +16,7 @@ local function LocalizedText(text)
 end
 
 local function TargetName(target)
-    if target.Id and UnitGUID and UnitName and addon.GetCreatureId(UnitGUID("target")) == target.Id then
+    if not target.Kind and target.Id and UnitGUID and UnitName and addon.GetCreatureId(UnitGUID("target")) == target.Id then
         local name = LocalizedText(UnitName("target"))
         if name then return name end
     end
@@ -68,7 +68,8 @@ local function ReadQuestText(questId)
     return CleanText(description), CleanText(objective)
 end
 
-local function MatchObjective(objective, target, text)
+local function MatchObjective(objective, index, target, text)
+    if target.ObjectiveIndex then return (objective.NativeIndex or index) == target.ObjectiveIndex end
     if text:find(target.Name, 1, true) then return true end
     if not target.Id or type(objective.spawnList) ~= "table" then return false end
     for _, spawn in pairs(objective.spawnList) do
@@ -79,17 +80,18 @@ end
 
 local function ObjectiveLines(quest, target)
     local matching, other, seen = {}, {}, {}
-    for _, objective in ipairs(quest and quest.Objectives or {}) do
+    for index, objective in ipairs(quest and quest.Objectives or {}) do
         if not objective.Completed then
             local text = LocalizedText(objective.Description)
             if text and not seen[text] then
                 seen[text] = true
-                local list = MatchObjective(objective, target, text) and matching or other
+                local list = MatchObjective(objective, index, target, text) and matching or other
                 list[#list + 1] = text:gsub("%s+", " ")
             end
         end
     end
-    return #matching > 0 and matching or other
+    if target.ObjectiveIndex or #matching > 0 then return matching end
+    return other
 end
 
 local noteWords = {
@@ -145,7 +147,7 @@ function addon.BuildQuestBrief(target, quest, zones, hbd)
 
     local lines = {}
     local location = TargetLocation(target, zones, hbd)
-    local area = not location and quest and not target.TurnIn and LocalizedText(quest.zoneName)
+    local area = not location and quest and not target.Kind and not target.TurnIn and LocalizedText(quest.zoneName)
     if location then
         lines[#lines + 1] = {"去哪", location}
     elseif area then
@@ -153,13 +155,25 @@ function addon.BuildQuestBrief(target, quest, zones, hbd)
     else
         lines[#lines + 1] = {"去哪", "位置未收录"}
     end
-    lines[#lines + 1] = {"找谁", (route and target.TurnIn and route.finisher) or TargetName(target)}
+    local actions = not target.TurnIn and ObjectiveLines(quest, target) or {}
+    local label = target.Kind == "event" and "目标" or target.Kind == "item" and "任务物品"
+        or target.Kind == "object" and "找什么" or "找谁"
+    local itemName = LocalizedText(target.ItemName)
+    local displayName = target.Kind and LocalizedText(target.Name)
+    if not target.Kind then
+        displayName = (route and target.TurnIn and route.finisher) or TargetName(target)
+    elseif not displayName then
+        -- The item or the live objective may be localized even when its source isn't.
+        if itemName then label, displayName = "任务物品", itemName
+        elseif actions[1] then label, displayName = "任务目标", actions[1] end
+    end
+    if displayName then lines[#lines + 1] = {label, ShortText(displayName, 44)} end
+    if itemName and itemName ~= displayName then lines[#lines + 1] = {"取得", itemName} end
     if target.TurnIn then
         lines[#lines + 1] = {"做什么", "交付任务"}
         return lines
     end
 
-    local actions = ObjectiveLines(quest, target)
     local description, objective = ReadQuestText(quest and quest.Id)
     description, objective = LocalizedText(description), LocalizedText(objective)
     if #actions == 0 then
@@ -170,7 +184,9 @@ function addon.BuildQuestBrief(target, quest, zones, hbd)
         if first then actions[1] = first end
     end
     for index = 1, math.min(2, #actions) do
-        lines[#lines + 1] = {index == 1 and "做什么" or "还需", ShortText(actions[index], 44)}
+        if actions[index] ~= displayName then
+            lines[#lines + 1] = {index == 1 and "做什么" or "还需", ShortText(actions[index], 44)}
+        end
     end
     if #actions == 0 then
         lines[#lines + 1] = {"做什么", target.Contact and "查看任务日志中的 NPC 要求" or "查看任务日志中的目标要求"}

@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: |cff33ff99idTip 中文标签|r
+## Notes: 把 idTip 的 SpellID 英文标签换成中文「法术ID」。只改 idTip 的 SavedVariables 开关，不动它任何文件，它更新覆盖也不会丢。
+## Author: 自建
+## Version: 1.0.0
+## Dependencies: idTip
+## X-Category: Utility
+
+MyCNLocale_idTip.lua

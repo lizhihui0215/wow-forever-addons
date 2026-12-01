@@ -16,6 +16,11 @@ local PANEL_WIDTH = PADDING * 2 + COLUMNS * ICON_SIZE + (COLUMNS - 1) * GAP
 local GROUP_TITLE_HEIGHT = 16
 local FALLBACK_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 local NPC_ICON = 2056011
+local locationIcons = {
+    object = "Interface\\Icons\\INV_Crate_03",
+    event = "Interface\\Icons\\INV_Misc_Map_01",
+    item = "Interface\\Icons\\INV_Misc_Bag_10",
+}
 local RAID_MARK_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local MOB_MARKS = {8, 7, 6}
 local NPC_MARKS = {1, 2, 3, 4}
@@ -23,7 +28,7 @@ local rowCount, refreshCount, refreshPeakMs = 0, 0, nil
 
 _G.QuestieMobFocusStatus = function()
     if not linePool then return "追踪器接口未就绪" end
-    return ("任务行 %d · 已勾选任务 %d · 可定位目标 %d · 刷新 %d 次%s"):format(
+    return ("任务行 %d · 已勾选任务 %d · 已列出目标 %d · 刷新 %d 次%s"):format(
         rowCount, #questOrder, targetCount, refreshCount,
         (refreshPeakMs and (" · 单次刷新峰值 %.3f ms"):format(refreshPeakMs) or "")
             .. (addon.GetDistanceBatchCount and (" · 最近一轮测距 %d 条"):format(addon.GetDistanceBatchCount()) or ""))
@@ -60,7 +65,7 @@ local function MapName(id)
     return info and info.name or tostring(id)
 end
 
-local function SetWaypoint(target)
+local function SetWaypoint(target, questName)
     if InCombatLockdown() or not target then return end
     if not (C_Map and C_Map.CanSetUserWaypointOnMap and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then
         Say("当前客户端无法设置地图导航点。")
@@ -82,7 +87,7 @@ local function SetWaypoint(target)
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
         C_SuperTrack.SetSuperTrackedUserWaypoint(true)
     end
-    Say(("%s · 已标记%s %.1f, %.1f"):format(target.Name, MapName(mapId), x * 100, y * 100))
+    Say(("%s · 已标记%s %.1f, %.1f"):format(questName or target.Name, MapName(mapId), x * 100, y * 100))
 end
 
 local function ApplyPosition()
@@ -152,14 +157,15 @@ local function RefreshIcons()
                 if selected then button.rim:SetColorTexture(1, 0.72, 0.30)
                 else button.rim:SetColorTexture(0.30, 0.31, 0.37) end
             end
-            local matchesUnit = guid and (target.Id and unitId == target.Id
+            local matchesUnit = not target.Kind and guid and (target.Id and unitId == target.Id
                 or not target.Id and unitName == target.Name)
-            local portrait = addon.DrawPortrait(button, target.Id or target.Name, matchesUnit and guid)
-            local fallback = target.Contact and NPC_ICON or FALLBACK_ICON
+            local portrait = not target.Kind and addon.DrawPortrait(button, target.Id or target.Name, matchesUnit and guid)
+            local fallback = button.targetIcon or (target.Contact and NPC_ICON or FALLBACK_ICON)
             if not portrait and (button.portrait ~= false or button.fallback ~= fallback) then
                 button.livePortraitGuid, button.livePortraitKey = nil, nil
                 button.icon:SetTexture(fallback)
                 button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                button.icon:Show()
             end
             button.portrait, button.fallback = portrait, fallback
             local displayedMark = matchesUnit and raidMark or nil
@@ -184,7 +190,7 @@ end
 
 local function SelectTarget(target, questId)
     currentTarget, currentQuestId = target, questId
-    if addon.SetQuestPlateTarget then addon.SetQuestPlateTarget(target) end
+    if addon.SetQuestPlateTarget then addon.SetQuestPlateTarget(target and not target.Kind and target or nil) end
 end
 
 local RenderToolbar
@@ -253,7 +259,6 @@ local function GetTargetButton(index)
     button = CreateFrame("Button", nil, panel, "SecureActionButtonTemplate")
     button:SetSize(ICON_SIZE, ICON_SIZE)
     button:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonUp")
-    button:SetAttribute("*type1", "macro")
     button.rim = Paint(button, "BACKGROUND", 0.30, 0.31, 0.37)
     button.rim:SetAllPoints()
     button.icon = button:CreateTexture(nil, "ARTWORK")
@@ -280,13 +285,11 @@ local function GetTargetButton(index)
     button:SetScript("OnLeave", HideTip)
     button:SetScript("PostClick", function(self, mouseButton, down)
         if not self.target or down then return end
-        if mouseButton == "LeftButton" then
-            SelectTarget(self.target, self.questId)
-            ScheduleIconRefresh()
-        elseif mouseButton == "RightButton" and not InCombatLockdown() then
-            SelectTarget(self.target, self.questId)
-            ScheduleIconRefresh()
-            SetWaypoint(self.target)
+        if mouseButton == "RightButton" and InCombatLockdown() then return end
+        SelectTarget(self.target, self.questId)
+        ScheduleIconRefresh()
+        if mouseButton == "RightButton" or (self.target.Kind and self.target.Spawns) then
+            SetWaypoint(self.target, self.target.Kind and self.questName)
         end
     end)
     targetButtons[index] = button
@@ -301,6 +304,7 @@ local function HideTargetButtons(first)
             addon.ReleasePortrait(button)
             button.targetName, button.markerKey, button.marking = nil, nil, nil
             button.livePortraitGuid, button.livePortraitKey = nil, nil
+            button:SetAttribute("*type1", nil)
             button:SetAttribute("*macrotext1", nil)
             button:Hide()
         end
@@ -329,6 +333,22 @@ local function RenderTarget(slot, target, questId, questName, x, y)
         button.x, button.y = x, y
     end
     button.target, button.questId, button.questName = target, questId, questName
+    button.targetIcon = locationIcons[target.Kind]
+    if target.Kind then
+        -- World objects and locations cannot be selected with /targetexact.
+        -- A recycled NPC button must also relinquish its portrait and secure action.
+        addon.ReleasePortrait(button)
+        if button.targetName then
+            button:SetAttribute("*type1", nil)
+            button:SetAttribute("*macrotext1", nil)
+            button.targetName, button.markerKey, button.marking = nil, nil, nil
+        end
+        if target.Kind == "item" and target.SourceId and C_Item and C_Item.GetItemIconByID then
+            button.targetIcon = C_Item.GetItemIconByID(target.SourceId) or button.targetIcon
+        end
+        button:Show()
+        return
+    end
     local markerKey = target.Id or target.Name
     if button.targetName ~= target.Name or button.markerKey ~= markerKey or button.marking ~= teamMarkersEnabled then
         local macro = "/cleartarget\n/targetexact " .. target.Name
@@ -342,6 +362,7 @@ local function RenderTarget(slot, target, questId, questName, x, y)
             local friendly = NPC_MARKS[hash % #NPC_MARKS + 1]
             macro = macro .. ("\n/tm [harm,nodead]!%d;[exists,nodead]!%d"):format(hostile, friendly)
         end
+        button:SetAttribute("*type1", "macro")
         button:SetAttribute("*macrotext1", macro .. "\n/targetlasttarget [noexists][dead]")
         button.targetName, button.markerKey, button.marking = target.Name, markerKey, teamMarkersEnabled
     end
@@ -443,8 +464,7 @@ end
 
 local function CanSelectQuest(quest, state)
     if state ~= 1 then return state ~= -1 end
-    local finishers = addon.GetFinisherNPCs(quest)
-    return finishers and next(finishers) ~= nil and type(questieDB) == "table" and type(questieDB.GetNPC) == "function"
+    return addon.HasFinisher(quest, questieDB)
 end
 
 local function RemoveSelection(index)
@@ -479,6 +499,7 @@ end
 
 local function RefreshSelected(measureDistance)
     if InCombatLockdown() then return end
+    local watchBags = false
     for questId in pairs(pendingQuestUpdates) do
         if selectedQuests[questId] and type(trackerData.RefreshQuest) == "function" then
             trackerData.RefreshQuest(questId)
@@ -497,14 +518,27 @@ local function RefreshSelected(measureDistance)
             local entry = selectedQuests[questId]
             local signature = quest and (quest.layoutSignature or quest.Objectives)
             local enrichment = quest and quest.enrichment
-            if not entry.targets or entry.quest ~= quest or entry.state ~= state
-                or entry.signature ~= signature or entry.enrichment ~= enrichment then
+            local loaded = quest and quest.objectivesLoaded
+            if not entry.targets or entry.bagDirty or entry.quest ~= quest or entry.state ~= state or entry.loaded ~= loaded
+                or entry.signature ~= signature or entry.enrichment ~= enrichment or measureDistance then
                 entry.quest, entry.state, entry.signature, entry.enrichment = quest, state, signature, enrichment
-                entry.targets = quest and addon.GetTargets(quest, questieDB, _G.Questie and _G.Questie.ICON_TYPE_TALK,
-                    blockedSpawns, state == 1) or {}
+                entry.loaded = loaded
+                if quest then
+                    entry.targets, entry.requiredItems = addon.GetTargets(quest, questieDB, _G.Questie and _G.Questie.ICON_TYPE_TALK,
+                        blockedSpawns, state == 1)
+                else
+                    entry.targets, entry.requiredItems = {}, nil
+                end
+                entry.bagState = entry.requiredItems and addon.RequiredItemsState(entry.requiredItems)
+                entry.bagDirty = nil
                 selectionChanged = true
             end
+            if entry.requiredItems then watchBags = true end
         end
+    end
+    if watchBags ~= events:IsEventRegistered("BAG_UPDATE_DELAYED") then
+        if watchBags then events:RegisterEvent("BAG_UPDATE_DELAYED")
+        else events:UnregisterEvent("BAG_UPDATE_DELAYED") end
     end
 
     if measureDistance and #questOrder > 1 then
@@ -533,9 +567,9 @@ local function RefreshSelected(measureDistance)
     local keep, firstQuestId
     local entry = currentQuestId and selectedQuests[currentQuestId]
     if currentTarget and entry then
-        local key = currentTarget.Id or currentTarget.Name
+        local key = currentTarget.Id or currentTarget.SourceId or currentTarget.Name
         for _, target in ipairs(entry.targets) do
-            if (target.Id or target.Name) == key then
+            if target.Kind == currentTarget.Kind and (target.Id or target.SourceId or target.Name) == key then
                 keep = target
                 break
             end
@@ -701,6 +735,14 @@ events:SetScript("OnEvent", function(_, event, unit)
         Schedule()
     elseif event == "PLAYER_TARGET_CHANGED" or event == "RAID_TARGET_UPDATE" then
         ScheduleIconRefresh()
+    elseif event == "BAG_UPDATE_DELAYED" then
+        local dirty
+        for _, entry in pairs(selectedQuests) do
+            if not entry.bagDirty and entry.requiredItems and entry.bagState ~= addon.RequiredItemsState(entry.requiredItems) then
+                entry.bagDirty, dirty = true, true
+            end
+        end
+        if dirty then Schedule() end
     elseif event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
         if type(unit) == "number" then pendingQuestUpdates[unit] = nil end
         if selectedQuests[unit] then RemoveSelectedQuest(unit); Schedule() end
