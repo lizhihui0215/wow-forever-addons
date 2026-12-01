@@ -12,11 +12,11 @@ local function CreateTargetDiamond(size, isSelected)
     if isSelected then
         rim:SetColorTexture(0.04, 0.06, 0.14)
         local outline = marker:CreateTexture(nil, "BORDER")
-        outline:SetColorTexture(0.94, 0.97, 1)
+        outline:SetColorTexture(0.91, 0.27, 0.24)
         outline:SetSize(fillSize, fillSize)
         outline:SetPoint("CENTER")
         outline:SetRotation(math.pi / 4)
-        fill:SetColorTexture(0.12, 0.32, 1)
+        fill:SetColorTexture(1, 0.80, 0.30)
         fillSize = fillSize - 3
     else
         rim:SetColorTexture(0.07, 0.10, 0.13)
